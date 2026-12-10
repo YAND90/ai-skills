@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agy-env-doctor"
+version = "0.1.0"
+description = "Read-only environment auditor and doctor for Google Antigravity configurations."
+readme = "plugins/antigravity-env-doctor/README.md"
+requires-python = ">=3.12"
+dependencies = []
+
+[project.scripts]
+agy-env-doctor = "agy_env_doctor.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["plugins/antigravity-env-doctor/skills/antigravity-env-doctor/scripts"]
+include = ["agy_env_doctor*"]

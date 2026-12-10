@@ -3,7 +3,11 @@
   "version": "1.0.0",
   "description": "Pre-coding discovery protocol: ecosystem technology check, public Antigravity skills search, repository creation gate, and design/implementation document scaffolding.",
   "author": {
-    "name": "User"
+    "name": "YAND90",
+    "url": "https://github.com/YAND90/ai-skills"
   },
-  "license": "MIT"
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/YAND90/ai-skills"
+  }
 }

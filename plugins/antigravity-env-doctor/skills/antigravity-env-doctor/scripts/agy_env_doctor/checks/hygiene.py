@@ -1,0 +1,159 @@
+"""Configuration hygiene checks (HYG-001 through HYG-003)."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from agy_env_doctor.models import AuditConfig, EnvironmentSnapshot, Finding, Severity
+
+
+def run_hygiene_checks(snapshot: EnvironmentSnapshot, config: AuditConfig) -> list[Finding]:
+    findings: list[Finding] = []
+    findings.extend(_check_config_json_orphans(snapshot))
+    findings.extend(_check_legacy_paths(snapshot))
+    findings.extend(_check_mixed_workspace_dotdirs(snapshot))
+    return findings
+
+
+def _check_config_json_orphans(snapshot: EnvironmentSnapshot) -> list[Finding]:
+    """HYG-001: Read-only check for config.json plugin entries absent from discovered plugins."""
+    findings: list[Finding] = []
+    if snapshot.config_json_error or not snapshot.config_json_plugins:
+        return findings
+
+    discovered_dirs = {p.dir_name for p in snapshot.plugins}
+    config_path_str = str(snapshot.config_json_path) if snapshot.config_json_path else "~/.gemini/config/config.json"
+
+    for key, meta in sorted(snapshot.config_json_plugins.items()):
+        if key in discovered_dirs:
+            continue
+        has_provenance = bool(meta.get("hasProvenance"))
+        if has_provenance:
+            findings.append(
+                Finding(
+                    check_id="HYG-001",
+                    severity=Severity.WARNING,
+                    category="hygiene",
+                    title=f"Orphaned plugin entry `{key}` in `config.json`",
+                    message=(
+                        f"`config.json` contains a tracked Marketplace/global plugin entry `{key}`, "
+                        "but no corresponding plugin directory was discovered on disk."
+                    ),
+                    paths=(config_path_str,),
+                    remediation=(
+                        "Do NOT hand-edit `config.json` (owned atomically by Antigravity's Language Server). "
+                        "Manage or uninstall plugins through Antigravity's Customizations UI."
+                    ),
+                    evidence={"configKey": key, "hasProvenance": True},
+                )
+            )
+        else:
+            findings.append(
+                Finding(
+                    check_id="HYG-001",
+                    severity=Severity.INFO,
+                    category="hygiene",
+                    title=f"Unmatched `config.json` plugin entry `{key}`",
+                    message=(
+                        f"`config.json` records state for `{key}`, which is not present in the currently audited "
+                        "global or workspace plugin roots (it may belong to a workspace-scoped plugin in another repository)."
+                    ),
+                    paths=(config_path_str,),
+                    remediation="Informational only; never hand-edit `config.json`.",
+                    evidence={"configKey": key, "hasProvenance": False},
+                )
+            )
+    return findings
+
+
+def _check_legacy_paths(snapshot: EnvironmentSnapshot) -> list[Finding]:
+    """HYG-002: Strictly Antigravity-scoped legacy paths (never `.github/workflows/`)."""
+    findings: list[Finding] = []
+    gemini_home = snapshot.gemini_home
+    config_root = snapshot.config_root
+
+    global_legacy_candidates: list[tuple[Path, str]] = [
+        (config_root / "global_workflows", "legacy global workflows directory"),
+        (config_root / "workflows", "legacy global workflows directory"),
+        (config_root / "workflows.json", "legacy global workflows manifest"),
+        (gemini_home / "antigravity" / "global_skills", "legacy global skills directory"),
+        (gemini_home / "antigravity" / "skills", "legacy skills directory"),
+        (gemini_home / "antigravity" / "global_workflows", "legacy global workflows directory"),
+    ]
+
+    for cand, label in global_legacy_candidates:
+        try:
+            exists = cand.exists()
+        except OSError:
+            exists = False
+        if not exists:
+            continue
+        is_workflow = "workflow" in label
+        remedy = (
+            "Migrate legacy workflows to modern skills using the built-in `migrate-workflows` skill."
+            if is_workflow
+            else "Migrate loose legacy skills into `~/.gemini/config/skills/` or a plugin under `~/.gemini/config/plugins/`."
+        )
+        findings.append(
+            Finding(
+                check_id="HYG-002",
+                severity=Severity.WARNING,
+                category="hygiene",
+                title=f"Legacy Antigravity path detected: `{cand.name}`",
+                message=f"Found {label} at `{cand}`.",
+                paths=(str(cand),),
+                remediation=remedy,
+                evidence={"legacyKind": label},
+            )
+        )
+
+    # Workspace-scoped legacy workflows strictly inside Antigravity dot-dirs (NEVER .github/workflows/)
+    for dotdirs in snapshot.workspace_dotdirs_by_ancestor.values():
+        for dotdir in dotdirs:
+            for sub_name in ("workflows", "workflows.json"):
+                cand = dotdir / sub_name
+                try:
+                    exists = cand.exists()
+                except OSError:
+                    exists = False
+                if not exists:
+                    continue
+                findings.append(
+                    Finding(
+                        check_id="HYG-002",
+                        severity=Severity.WARNING,
+                        category="hygiene",
+                        title=f"Legacy workspace workflows path `{dotdir.name}/{sub_name}`",
+                        message=f"Found legacy workspace workflow configuration at `{cand}`.",
+                        paths=(str(cand),),
+                        remediation="Migrate legacy workflows to `.agents/skills/` using the built-in `migrate-workflows` skill.",
+                        evidence={"legacyKind": "workspace_workflows"},
+                    )
+                )
+
+    return findings
+
+
+def _check_mixed_workspace_dotdirs(snapshot: EnvironmentSnapshot) -> list[Finding]:
+    """HYG-003: Multiple dot-dir aliases (.agents/.agent/_agents/_agent) in the same directory."""
+    findings: list[Finding] = []
+    for ancestor, dotdirs in snapshot.workspace_dotdirs_by_ancestor.items():
+        if len(dotdirs) < 2:
+            continue
+        names = [d.name for d in dotdirs]
+        findings.append(
+            Finding(
+                check_id="HYG-003",
+                severity=Severity.INFO,
+                category="hygiene",
+                title=f"Mixed Antigravity dot-directories in `{ancestor.name or str(ancestor)}`",
+                message=(
+                    f"Directory `{ancestor}` contains multiple Antigravity customization folder aliases "
+                    f"({', '.join(names)})."
+                ),
+                paths=tuple(str(d) for d in dotdirs),
+                remediation="Consolidate workspace customizations into the canonical `.agents/` directory.",
+                evidence={"directory": str(ancestor), "dotdirs": names},
+            )
+        )
+    return findings

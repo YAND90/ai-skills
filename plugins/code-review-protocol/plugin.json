@@ -3,7 +3,11 @@
   "version": "1.0.0",
   "description": "Mandatory Goldfish and Elephant code review protocol before finalizing implementation.",
   "author": {
-    "name": "User"
+    "name": "YAND90",
+    "url": "https://github.com/YAND90/ai-skills"
   },
-  "license": "MIT"
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/YAND90/ai-skills"
+  }
 }

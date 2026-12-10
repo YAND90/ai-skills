@@ -1,0 +1,19 @@
+{
+  "name": "antigravity-env-doctor",
+  "displayName": "Antigravity Environment Doctor",
+  "version": "0.1.0",
+  "description": "Read-only environment auditor for Google Antigravity: detects duplicate rules and skills, context budget pressure, invalid manifests, PATH/CLI issues, and config hygiene drift.",
+  "author": {
+    "name": "YAND90",
+    "url": "https://github.com/YAND90/ai-skills"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/YAND90/ai-skills"
+  },
+  "suggestedPrompts": [
+    "Audit my Antigravity environment for duplicate rules, skill collisions, and broken manifests",
+    "Show my Antigravity context budget breakdown and top skill-heavy plugins",
+    "Validate the Antigravity plugins and skills in this workspace"
+  ]
+}

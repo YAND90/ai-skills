@@ -1,0 +1,19 @@
+{
+  "name": "principal-engineer",
+  "displayName": "Principal Engineer Operating Charter",
+  "version": "1.0.0",
+  "description": "Evidence-first Principal/Staff Software Engineer, System Architect, and Engineering Manager operating charter: anti-hallucination rigor, critical trade-off analysis, Iron-Law verification, and a read-only principal-architect reviewer subagent.",
+  "author": {
+    "name": "YAND90",
+    "url": "https://github.com/YAND90/ai-skills"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/YAND90/ai-skills"
+  },
+  "suggestedPrompts": [
+    "Critique this architecture design for failure modes, scaling bottlenecks, and simpler alternatives",
+    "Verify every claim and test result before we declare this task complete",
+    "Challenge my assumptions on this feature spec and propose the cleanest engineering plan"
+  ]
+}
