@@ -14,7 +14,7 @@ An evidence-first Antigravity plugin establishing a **Principal / Staff Software
 ## Lifecycle Fit with Official EGM & Other `ai-skills` Plugins
 
 1. **`principal-engineer/rules/AGENTS.md`** governs mindset, epistemic rigor, verification, and objective **Tier 1 / Tier 2 / Tier 3** routing (primary coding agent only).
-2. **Tier 3 Specs via Official Google `egm`** (`customization://egm`): Because EGM skills set `disable-model-invocation: true`, the agent pauses and asks the user to run `/egm:egm-brainstorm` → `/egm:egm-draft` → `/egm:egm-review` → `/egm:egm-resolve` (disable `pre-coding-prep` in Antigravity when `egm` is active; `pre-coding-prep` stays in the repo as a fallback for non-EGM environments).
+2. **Tier 3 Specs via Official Google `egm`** (`customization://egm`): If `egm-*` subagents are absent on Tier 3 (e.g., on a fresh machine), the agent surfaces the 1-click Marketplace `<plugin-card>` (`antigravity-plugins-official/plugin/egm`) rather than installing silently, backed by `HYG-004` detection in `antigravity-env-doctor`. Once installed, because EGM skills set `disable-model-invocation: true`, the agent pauses and asks the user to run `/egm:egm-brainstorm` → `/egm:egm-draft` → `/egm:egm-review` → `/egm:egm-resolve`.
 3. **`principal-architect`** *(optional subagent)* provides deep, read-only architectural critiques.
 4. **`test-driven-development` / `systematic-debugging`** *(on-demand skills)* enforce Red-Green-Refactor implementation and root-cause bug investigation.
 5. **`code-review-protocol`** governs post-code Goldfish & Elephant review against the approved EGM spec / plan (`principal-architect` + read-only `self`).

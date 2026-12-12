@@ -49,7 +49,7 @@ Consult [references/checks-catalog.md](./references/checks-catalog.md) for check
 
 Present findings grouped cleanly by severity:
 1. **Errors** (silent plugin drops `DUP-004`, MCP name collisions `DUP-005`, rule truncation/over-budget `BUD-001`/`BUD-003`, invalid manifests `MAN-001`–`MAN-007`, structural `RUN-003` errors).
-2. **Warnings** (duplicate/embedded rules `DUP-001`/`DUP-002`, skill collisions `DUP-003`, skill/MCP budget pressure `BUD-004`/`BUD-005`, `agy` missing from `PATH` `RUN-001`, unreachable hook/MCP binaries `RUN-002`, legacy paths `HYG-002`).
+2. **Warnings** (duplicate/embedded rules `DUP-001`/`DUP-002`, skill collisions `DUP-003`, skill/MCP budget pressure `BUD-004`/`BUD-005`, `agy` missing from `PATH` `RUN-001`, unreachable hook/MCP binaries `RUN-002`, legacy paths `HYG-002`, missing/disabled companion `egm` `HYG-004`).
 3. **Actionable links**: For plugin-level actions, surface `[<name>](customization://<dir>)` links directly from the doctor output so the user can toggle plugins in one click.
 
 ### 3. Verify after fixes

@@ -44,3 +44,4 @@
 - **`HYG-001` (`WARNING` / `INFO`)**: Read-only `config.json` orphan check (`WARNING` when missing plugin had global/Marketplace provenance; `INFO` otherwise).
 - **`HYG-002` (`WARNING`)**: Strictly Antigravity-scoped legacy paths (`global_workflows`, `workflows`, `workflows.json`, `antigravity/global_skills`, `antigravity/skills`, `<dotdir>/workflows`; never `.github/workflows/`).
 - **`HYG-003` (`INFO`)**: Mixed workspace dot-dir aliases (`.agents/`, `.agent/`, `_agents/`, `_agent/`) in the same directory.
+- **`HYG-004` (`WARNING`)**: Active rule(s) route Tier-3 workflows to official Google EGM (`/egm:egm-*`), but the companion `egm` plugin is missing or disabled (reports Marketplace catalog ID `antigravity-plugins-official/plugin/egm` or `customization://<dir>` toggle link).

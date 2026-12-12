@@ -8,7 +8,7 @@ A zero-dependency, read-only Python 3.12+ CLI and Antigravity plugin for auditin
 - **Context Budget (`BUD-001`–`BUD-005`)**: Per-file 24,000-byte rule truncation cap, 20,000-token non-builtin always-on rules budget, active non-builtin skill count/metadata footprint (with ranked `customization://<dir>` links), and MCP server count.
 - **Manifests (`MAN-001`–`MAN-007`)**: JSONC syntax, `plugin.json`, `SKILL.md` frontmatter, `plugins.json`/`skills.json` schema & portability, `hooks.json` structure/placement, and `mcp_config.json` transport/SSE/secret heuristics.
 - **Runtime (`RUN-001`–`RUN-005`)**: `agy` CLI on `PATH`, hook & MCP command reachability, calibrated `agy plugin validate` integration, runtime inventory, and optional loopback Language Server parity.
-- **Hygiene (`HYG-001`–`HYG-003`)**: Read-only `config.json` orphan checks, Antigravity-scoped legacy paths, and mixed workspace dot-directories.
+- **Hygiene (`HYG-001`–`HYG-004`)**: Read-only `config.json` orphan checks, Antigravity-scoped legacy paths, mixed workspace dot-directories, and missing/disabled companion `egm` detection.
 
 ## Usage
 

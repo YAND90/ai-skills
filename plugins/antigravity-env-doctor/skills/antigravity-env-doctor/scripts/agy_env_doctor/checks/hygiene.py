@@ -1,4 +1,4 @@
-"""Configuration hygiene checks (HYG-001 through HYG-003)."""
+"""Configuration hygiene checks (HYG-001 through HYG-004)."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ def run_hygiene_checks(snapshot: EnvironmentSnapshot, config: AuditConfig) -> li
     findings.extend(_check_config_json_orphans(snapshot))
     findings.extend(_check_legacy_paths(snapshot))
     findings.extend(_check_mixed_workspace_dotdirs(snapshot))
+    findings.extend(_check_egm_companion_plugin(snapshot))
     return findings
 
 
@@ -157,3 +158,79 @@ def _check_mixed_workspace_dotdirs(snapshot: EnvironmentSnapshot) -> list[Findin
             )
         )
     return findings
+
+
+def _check_egm_companion_plugin(snapshot: EnvironmentSnapshot) -> list[Finding]:
+    """HYG-004: Verify official Google EGM plugin is installed & enabled when active rules route to it."""
+    egm_rules = [
+        r
+        for r in snapshot.all_rules(include_builtin=False, enabled_only=True)
+        if "/egm:egm-" in r.normalized_body.lower()
+    ]
+    if not egm_rules:
+        return []
+
+    egm_plugins = [
+        p
+        for p in snapshot.plugins
+        if p.effective_name.lower() == "egm" or p.dir_name.lower() == "egm"
+    ]
+    if any(p.enabled for p in egm_plugins):
+        return []
+
+    rule_paths = tuple(str(r.path) for r in egm_rules)
+    if egm_plugins:
+        plural = len(egm_plugins) > 1
+        links = ", ".join(
+            f"[Elephant-Goldfish Model (`{p.dir_name}`)](customization://{p.dir_name})"
+            if plural
+            else f"[Elephant-Goldfish Model](customization://{p.dir_name})"
+            for p in egm_plugins
+        )
+        title = (
+            f"{len(egm_plugins)} companion `egm` plugins are disabled while active rules route to `/egm:egm-*`"
+            if plural
+            else "Companion `egm` plugin is disabled while active rules route to `/egm:egm-*`"
+        )
+        plugin_phrase = (
+            f"{len(egm_plugins)} installed `egm` plugins are disabled"
+            if plural
+            else "the installed `egm` plugin is disabled"
+        )
+        return [
+            Finding(
+                check_id="HYG-004",
+                severity=Severity.WARNING,
+                category="hygiene",
+                title=title,
+                message=(
+                    f"{len(egm_rules)} active rule file(s) route Tier-3 specs to official Google EGM (`/egm:egm-*`), "
+                    f"but {plugin_phrase}."
+                ),
+                paths=rule_paths + tuple(str(p.root_path) for p in egm_plugins),
+                remediation=f"Enable `Elephant-Goldfish Model` in Antigravity Customizations via {links}.",
+                evidence={
+                    "state": "disabled",
+                    "pluginDirs": [p.dir_name for p in egm_plugins],
+                },
+            )
+        ]
+
+    return [
+        Finding(
+            check_id="HYG-004",
+            severity=Severity.WARNING,
+            category="hygiene",
+            title="Companion `egm` plugin missing while active rules route to `/egm:egm-*`",
+            message=(
+                f"{len(egm_rules)} active rule file(s) route Tier-3 specs to official Google EGM (`/egm:egm-*`), "
+                "but no `egm` plugin was discovered in global or workspace plugins."
+            ),
+            paths=rule_paths,
+            remediation=(
+                "Install `Elephant-Goldfish Model` (`antigravity-plugins-official/plugin/egm`) from the "
+                "Antigravity Marketplace (or run `agy plugin install https://github.com/google/elephant-goldfish-model` on agy CLI >= 1.4.8)."
+            ),
+            evidence={"state": "missing", "catalogId": "antigravity-plugins-official/plugin/egm"},
+        )
+    ]

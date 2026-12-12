@@ -1,6 +1,6 @@
 # Universal Pre-Coding Preparation Protocol
 
-**Usage:** Copy this into your `.cursorrules`, Claude Code instructions, or use it as a Custom GPT system prompt.
+**Usage (Fallback for Non-EGM Tools Only):** Use this for **Cursor**, **Custom GPTs**, or other assistants without official Google EGM. For **Google Antigravity**, **Claude Code**, and **Codex**, use the official **Elephant-Goldfish Model (`egm`)** plugin (`https://github.com/google/elephant-goldfish-model`) instead.
 
 ---
 

@@ -1,4 +1,4 @@
-"""Unit tests for RUN-001..RUN-005 and HYG-001..HYG-003."""
+"""Unit tests for RUN-001..RUN-005 and HYG-001..HYG-004."""
 
 from __future__ import annotations
 
@@ -195,6 +195,115 @@ class TestRuntimeAndHygieneChecks(unittest.TestCase):
 
             hyg003 = [f for f in findings if f.check_id == "HYG-003"]
             self.assertEqual(len(hyg003), 1)
+
+    def test_hyg004_egm_companion_plugin_detection(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+
+            # Case 1: Enabled rule references /egm:egm-* (mixed-case) and no egm plugin is installed -> WARNING
+            gem1 = tmp / "case1" / ".gemini"
+            cfg1 = gem1 / "config"
+            _write(cfg1 / "plugins" / "router" / "plugin.json", json.dumps({"name": "router"}))
+            rule1 = _write(
+                cfg1 / "plugins" / "router" / "rules" / "AGENTS.md",
+                "# Router\nUse `/EGM:EGM-Brainstorm` for Tier 3 specs.\n",
+            )
+            snap1 = discover_environment(gemini_home=gem1, global_only=True, offline=True)
+            f1 = [f for f in run_hygiene_checks(snap1, AuditConfig()) if f.check_id == "HYG-004"]
+            self.assertEqual(len(f1), 1)
+            self.assertEqual(f1[0].severity, Severity.WARNING)
+            self.assertEqual(f1[0].category, "hygiene")
+            self.assertEqual(f1[0].paths, (str(rule1),))
+            self.assertEqual(
+                f1[0].evidence,
+                {"state": "missing", "catalogId": "antigravity-plugins-official/plugin/egm"},
+            )
+            self.assertIn("antigravity-plugins-official/plugin/egm", f1[0].remediation)
+
+            # Case 2: EGM installed under numeric/custom directory name (`egm-num-dir`, uppercase `name`) and disabled -> WARNING with dir link
+            gem2 = tmp / "case2" / ".gemini"
+            cfg2 = gem2 / "config"
+            _write(cfg2 / "plugins" / "router" / "plugin.json", json.dumps({"name": "router"}))
+            rule2 = _write(
+                cfg2 / "plugins" / "router" / "rules" / "AGENTS.md",
+                "# Router\nUse `/egm:egm-brainstorm` for Tier 3 specs.\n",
+            )
+            egm_num_dir = _write(cfg2 / "plugins" / "egm-num-dir" / "plugin.json", json.dumps({"name": "EGM"})).parent
+            _write(
+                cfg2 / "config.json",
+                json.dumps({"plugins": {"egm-num-dir": {"enabled": False}}}),
+            )
+            snap2 = discover_environment(gemini_home=gem2, global_only=True, offline=True)
+            f2 = [f for f in run_hygiene_checks(snap2, AuditConfig()) if f.check_id == "HYG-004"]
+            self.assertEqual(len(f2), 1)
+            self.assertEqual(f2[0].severity, Severity.WARNING)
+            self.assertEqual(f2[0].paths, (str(rule2), str(egm_num_dir)))
+            self.assertEqual(f2[0].evidence, {"state": "disabled", "pluginDirs": ["egm-num-dir"]})
+            self.assertIn("customization://egm-num-dir", f2[0].remediation)
+
+            # Case 3: EGM installed & enabled -> 0 HYG-004 findings
+            _write(
+                cfg2 / "config.json",
+                json.dumps({"plugins": {"egm-num-dir": {"enabled": True}}}),
+            )
+            snap3 = discover_environment(gemini_home=gem2, global_only=True, offline=True)
+            f3 = [f for f in run_hygiene_checks(snap3, AuditConfig()) if f.check_id == "HYG-004"]
+            self.assertEqual(f3, [])
+
+            # Case 4: Multiple disabled EGM plugins -> 1 pluralized finding listing both dirs & links; 1 enabled + 1 disabled -> 0
+            egm_dir2 = _write(cfg2 / "plugins" / "egm" / "plugin.json", json.dumps({"name": "egm", "disabled": True})).parent
+            _write(
+                cfg2 / "config.json",
+                json.dumps({"plugins": {"egm-num-dir": {"enabled": False}}}),
+            )
+            snap4a = discover_environment(gemini_home=gem2, global_only=True, offline=True)
+            f4a = [f for f in run_hygiene_checks(snap4a, AuditConfig()) if f.check_id == "HYG-004"]
+            self.assertEqual(len(f4a), 1)
+            self.assertIn("2 companion `egm` plugins are disabled", f4a[0].title)
+            self.assertEqual(set(f4a[0].evidence["pluginDirs"]), {"egm", "egm-num-dir"})
+            self.assertIn(f"customization://{egm_dir2.name}", f4a[0].remediation)
+            self.assertIn("customization://egm-num-dir", f4a[0].remediation)
+
+            _write(cfg2 / "config.json", json.dumps({"plugins": {"egm-num-dir": {"enabled": True}}}))
+            snap4b = discover_environment(gemini_home=gem2, global_only=True, offline=True)
+            self.assertEqual([f for f in run_hygiene_checks(snap4b, AuditConfig()) if f.check_id == "HYG-004"], [])
+
+            # Case 5: EGM disabled strictly via plugin.json (`disabled: true`) without config.json -> WARNING
+            gem5 = tmp / "case5" / ".gemini"
+            cfg5 = gem5 / "config"
+            _write(cfg5 / "plugins" / "router" / "plugin.json", json.dumps({"name": "router"}))
+            _write(cfg5 / "plugins" / "router" / "rules" / "AGENTS.md", "# Router\n`/egm:egm-brainstorm`\n")
+            _write(cfg5 / "plugins" / "egm" / "plugin.json", json.dumps({"name": "egm", "disabled": True}))
+            snap5 = discover_environment(gemini_home=gem5, global_only=True, offline=True)
+            f5 = [f for f in run_hygiene_checks(snap5, AuditConfig()) if f.check_id == "HYG-004"]
+            self.assertEqual(len(f5), 1)
+            self.assertEqual(f5[0].evidence, {"state": "disabled", "pluginDirs": ["egm"]})
+
+            # Case 6: No false positives for (a) non-EGM rules, (b) disabled router plugin, (c) built-in rule mentioning /egm:egm-
+            gem6 = tmp / "case6" / ".gemini"
+            cfg6 = gem6 / "config"
+            _write(cfg6 / "plugins" / "plain" / "plugin.json", json.dumps({"name": "plain"}))
+            _write(cfg6 / "plugins" / "plain" / "rules" / "AGENTS.md", "# Plain rules\nNo EGM mention.\n")
+            _write(cfg6 / "plugins" / "disabled-router" / "plugin.json", json.dumps({"name": "disabled-router", "disabled": True}))
+            _write(cfg6 / "plugins" / "disabled-router" / "rules" / "AGENTS.md", "# Disabled\n`/egm:egm-brainstorm`\n")
+            _write(
+                gem6 / "antigravity" / "builtin" / "plugins" / "builtin-egm-doc" / "plugin.json",
+                json.dumps({"name": "builtin-egm-doc"}),
+            )
+            _write(
+                gem6 / "antigravity" / "builtin" / "plugins" / "builtin-egm-doc" / "rules" / "AGENTS.md",
+                "# Built-in\nUse `/egm:egm-brainstorm`.\n",
+            )
+            snap6 = discover_environment(gemini_home=gem6, global_only=True, offline=True)
+            self.assertEqual([f for f in run_hygiene_checks(snap6, AuditConfig()) if f.check_id == "HYG-004"], [])
+
+            # Case 7: Loose workspace rule (.agents/rules/AGENTS.md) triggers HYG-004 when egm missing
+            ws7 = tmp / "ws7"
+            ws_rule = _write(ws7 / ".agents" / "rules" / "AGENTS.md", "# WS\nUse `/egm:egm-draft`.\n")
+            snap7 = discover_environment(gemini_home=gem6, workspace_path=ws7, offline=True)
+            f7 = [f for f in run_hygiene_checks(snap7, AuditConfig()) if f.check_id == "HYG-004"]
+            self.assertEqual(len(f7), 1)
+            self.assertEqual(f7[0].paths, (str(ws_rule),))
 
 
 if __name__ == "__main__":
