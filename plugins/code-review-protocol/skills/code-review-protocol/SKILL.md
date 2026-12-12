@@ -1,50 +1,65 @@
 ---
 name: code-review-protocol
-description: Mandatory code review workflow using the Goldfish and Elephant approach. Trigger this before finalizing any coding task to perform a rigorous dual-pass architectural and implementation review using a sub-agent.
+description: >-
+  Read-only Goldfish & Elephant code review workflow with per-milestone cadence,
+  spec-compliance checks, regression test rigor, and principal-architect escalation.
 ---
 
 # Code Review Protocol: Goldfish & Elephant Approach
 
-This skill defines the mandatory protocol for reviewing source code before a feature, refactor, or bugfix is considered complete.
+This skill defines the mandatory, read-only protocol for reviewing source code, scripts, and behavioral config changes before finalizing implementation.
 
-## The Dual-Pass Review Concept
+## Scope & Review Cadence
 
-```
-[Implementation Complete & Tests Passing]
-                    ↓
-[Invoke Sub-Agent: Goldfish & Elephant Code Reviewer]
-                    ↓
-  🐘 Pass 1: Architecture, State, Security, Scalability
-  🐟 Pass 2: Edge Cases, Null-Safety, Naming, Hygiene
-                    ↓
+```text
+[Milestone Checkpoint (Large Tasks) or Final Implementation Complete & Tests Passing]
+                                        ↓
+[Invoke Read-Only Sub-Agent(s): Goldfish & Elephant / Principal Architect]
+                                        ↓
+  🐘 Pass 1: Spec Compliance, Architecture, Boundaries, State, Security
+  🐟 Pass 2: Edge Cases, Null-Safety, Hygiene, Regression Test Rigor
+                                        ↓
 [Main Agent Fixes Identified Issues]
-                    ↓
-[Code Finalized & Presented to User]
+                                        ↓
+[Re-Run Full Verification Fresh (Iron Law) → Finalize]
 ```
+
+* **Skip**: Pure doc, typo, or comment-only edits with no behavioral impact.
+* **Small / Medium Tasks**: Single end-of-task review after tests pass.
+* **Large Multi-Milestone Refactors / Features**: Run short per-milestone checkpoints to prevent compounding drift, plus a final integrated review.
+* **Read-Only Reviewer Discipline**: Keep `"Workspace": "inherit"` and explicitly forbid the reviewer sub-agent from modifying files; the main agent owns all edits.
 
 ---
 
-## Invocation Pattern
+## Antigravity Invocation Patterns (Flat Schema)
 
-When the code is ready for review, the agent **MUST** invoke a sub-agent to perform the review:
+### Standard Dual-Pass Review (`self`, Read-Only)
 
 ```json
 invoke_subagent({
-  "Subagents": [
-    {
-      "TypeName": "self",
-      "Role": "Goldfish & Elephant Code Reviewer",
-      "Prompt": "Perform a rigorous dual-perspective code review on the following modified files: [list files]\n\n1. 🐘 Elephant Review (Macro): Check for architectural drift against the original design. Evaluate module boundaries, scalability (N+1 queries, memory), concurrency/state issues, and security vulnerabilities.\n2. 🐟 Goldfish Review (Micro): Scrutinize granular details: null-safety, off-by-one errors, unhandled exceptions, variable naming hygiene, magic numbers, and ensure tests assert actual behavior (not just coverage).\n\nReport all findings, flag critical issues, and provide actionable corrections."
-    }
-  ]
+  "TypeName": "self",
+  "Role": "Goldfish & Elephant Code Reviewer",
+  "Prompt": "Perform a strictly read-only (do not edit files) dual-perspective code review on the modified files: [list files]\n\nCompare against [approved EGM spec / design.md / delta spec / user request]:\n1. 🐘 Elephant Review (Macro): Verify strict spec compliance and check for architectural drift, boundary leaks, scalability bottlenecks (N+1 queries, memory), concurrency/state races, and security risks.\n2. 🐟 Goldfish Review (Micro): Scrutinize null-safety, off-by-one bounds, unhandled exceptions, naming hygiene, magic numbers, and verify tests assert real behavior and fail without the fix.\n\nReport concrete findings with file/line references and actionable corrections."
+})
+```
+
+### Heavy Architecture / Security Escalation (`principal-architect`, Strictly Read-Only)
+When `principal-architect` is installed and the change crosses module boundaries, modifies security/auth logic, or introduces significant architectural risk, invoke it for the 🐘 Elephant pass alongside `self` (which covers the 🐟 Goldfish pass or full dual-pass baseline):
+
+```json
+invoke_subagent({
+  "TypeName": "principal-architect",
+  "Role": "Principal Architect Code Reviewer",
+  "Prompt": "Review architectural boundaries, spec compliance, failure modes, security, and simpler alternatives for [list files] against [approved EGM spec / design.md / delta spec / user request]."
 })
 ```
 
 ---
 
-## Resolving Feedback
+## Resolving Feedback & Fresh Re-Verification
 
-1. **Wait** for the sub-agent review to conclude.
-2. **Process** the findings: Address all critical 🐘 Elephant and 🐟 Goldfish issues.
-3. **Iterate**: If the fixes are substantial, you may invoke the reviewer again.
-4. **Finalize**: Only proceed to present the final implementation to the user once the review is satisfied.
+1. **Wait** for sub-agent review(s) to finish.
+2. **Resolve**: Fix all critical 🐘 Elephant and 🐟 Goldfish findings in the main agent.
+3. **Iterate if Major**: Re-invoke the reviewer if fixes alter architecture or public contracts.
+4. **Verify Fresh**: Re-run the full relevant test, lint, and validation commands *after* your final edit (Iron Law) before presenting results to the user.
+5. **EGM Drift Audit *(optional, when `egm` is installed)***: For projects with checked-in specs (`docs/designs/` or `design.md`), suggest the user run `/egm:egm-drift-report` periodically to audit design-vs-code drift.

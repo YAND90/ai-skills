@@ -1,120 +1,112 @@
 ---
 name: pre-coding-discovery-and-scaffolding
-description: Mandatory pre-implementation workflow to evaluate available technologies, discover public Antigravity skills from GitHub, confirm repository requirements, draft design.md/implementation.md, and run sub-agent Goldfish & Elephant reviews before coding.
+description: >-
+  Scale-adaptive pre-implementation workflow: Tier 1/2/3 task sizing, conditional
+  ecosystem & skills discovery, brownfield delta specs with archive lifecycle,
+  greenfield scaffolding, and read-only sub-agent review.
 ---
 
 # Pre-Coding Discovery and Scaffolding Skill
 
-This skill defines the mandatory pre-implementation procedure that MUST be executed prior to writing source code for any new feature, project, or significant coding task.
+This skill defines the scale-adaptive pre-implementation procedure for coding tasks, matching process weight to actual task risk and scope.
 
-## The 5-Phase Pre-Coding Protocol
+## The Scale-Adaptive Workflow
 
+```text
+[0. Task-Sizing Gate: Tier 1 (Trivial) | Tier 2 (Brownfield) | Tier 3 (Greenfield)]
+      ├─ Tier 1 ──► [Direct Surgical Implementation + Verification]
+      ├─ Tier 2 ──► [Local Skills + Conditional Eval] ──► [Delta Spec (change.md)] ──► (If contract/arch changes) [Read-Only Doc Review] ──► [Code & Archive]
+      └─ Tier 3 ──► [1. Tech Eval] ──► [2. Skills Discovery] ──► [3. Repo Gate] ──► [4. design.md & implementation.md] ──► [5. Read-Only Doc Review]
 ```
-[1. Tech & Ecosystem Evaluation]
-              ↓
-[2. Public & Local Skills Search (GitHub / Antigravity)]
-              ↓
-[3. Repository Decision Gate (Ask User)]
-              ↓
-[4. Draft design.md & implementation.md]
-              ↓
-[5. Sub-Agent Review (Goldfish & Elephant Approach)]
-              ↓
-[Ready for Code Implementation]
-```
+
+---
+
+## Phase 0: Task-Sizing Gate
+
+Classify the request before doing any ceremony:
+1. **Tier 1 — Trivial**: Typos, single-file tweaks, comment/`README.md` updates, or simple isolated bugfixes. Skip pre-coding Phases 1–5 and proceed to surgical edits + verification (code changes still follow TDD/root-cause debugging and post-edit code review).
+2. **Tier 2 — Small / Brownfield Change**: Targeted feature, endpoint, CLI option, or localized refactor inside an existing repository.
+   - Inspect active `<skills>`.
+   - Skip Phase 3 (repo confirmation gate) and skip public GitHub skills search unless introducing an unfamiliar stack or SDK.
+   - Use a lightweight **brownfield delta spec** (`docs/changes/<slug>.md` or feature `change.md`) instead of full greenfield docs.
+   - Run Phase 5 sub-agent review **only** if system architecture, persistence schemas, security boundaries, or public contracts change.
+3. **Tier 3 — Major Feature / New Project (Greenfield)**: New project/package, empty/ambiguous workspace, or multi-component system overhaul. Execute Phases 1–5 in full.
 
 ---
 
 ## Phase 1: Technology & Ecosystem Exploration
 
-Before committing to an implementation stack:
-1. **Identify Required Capabilities**: List the core requirements (e.g., streaming API, real-time WebSocket, database persistence, state management, CLI parsing).
-2. **Survey Modern Options**:
-   * What are the modern, industry-standard libraries or frameworks for this task?
-   * Avoid outdated or deprecated libraries (e.g., verify recent release activity and documentation).
-3. **Compare Alternatives**:
-   * Weigh tradeoffs (performance, ecosystem support, typing quality, bundle size, simplicity).
-   * Document selected choices in the forthcoming `design.md`.
+Applies to **Tier 3**, and to **Tier 2** only when introducing a new library, framework, or API:
+1. **Identify Required Capabilities**: List core requirements (streaming API, WebSocket, persistence, CLI parsing, auth, etc.).
+2. **Survey Modern Options**: Verify maintained libraries and current community standards; avoid deprecated dependencies.
+3. **Compare Alternatives**: Weigh performance, ecosystem support, typing, operational complexity, and simplicity; record key choices in `design.md` (Tier 3) or `change.md` (Tier 2).
 
 ---
 
-## Phase 2: Skills Discovery (Local & Public GitHub)
+## Phase 2: Skills Discovery (Local & Conditional Public GitHub)
 
-Always check if existing agent skills can accelerate, safeguard, or structure the work:
+### 1. Inspect Local Active Skills (Tier 2 & Tier 3)
+Review the `<skills>` catalog in your prompt and activate relevant domain or process skills early (e.g., `modern-web-guidance`, `gemini-api-dev`, `test-driven-development`, `systematic-debugging`).
 
-### 1. Inspect Local Active Skills
-Review the active `<skills>` section in the environment prompt:
-* Check for domain skills (e.g., `modern-web-guidance`, `gemini-api-dev`, `dataform-bigquery`, `flutter-*`, etc.).
-* Activate relevant skills early before designing the solution.
-
-### 2. Search Public Skills on GitHub
-When dealing with specialized stacks, SDKs, or tools:
-* **Primary Target Repositories & Orgs**:
-  * `github.com/google-antigravity/*` (official Google Antigravity ecosystem repos)
-  * GitHub search with queries such as:
-    * `site:github.com "antigravity" "SKILL.md"`
-    * `site:github.com org:google-antigravity skill`
-    * `topic:antigravity-skill` or `topic:gemini-skills`
-* **Evaluate Relevance**:
-  * Does a public skill provide runbooks, templates, or best practices for this task?
-* **Import Protocol**:
-  * If a useful skill is identified, inform the user:
-    > *"Found public skill `[skill-name]` from [repo-url]. Would you like to import this skill into `~/.gemini/config/plugins/` or the project `.agents/skills/`?"*
+### 2. Conditional Public Skills Search on GitHub
+Run public GitHub discovery **only** when entering an unfamiliar stack, SDK, or domain not already covered by active local skills:
+* **Primary Targets**: `github.com/google-antigravity/*`, official Google agent repos, or GitHub searches such as `site:github.com "antigravity" "SKILL.md"` and `topic:antigravity-skill`.
+* **Import Protocol**: If a reusable public skill fits, propose importing or referencing it to the user before proceeding.
 
 ---
 
-## Phase 3: Repository Confirmation Gate
+## Phase 3: Repository Confirmation Gate (Tier 3 / Ambiguous Workspace Only)
 
-Do **NOT** assume whether a new Git repository should be initialized.
-
-### When to Trigger:
-* Any new standalone project, microservice, CLI tool, package, or major feature area.
-* (Exceptions: Minor bug fixes, single-file edits, or simple tweaks within an already established project repository do not need a new repo).
-
-### Interaction Protocol:
-Pause and explicitly prompt the user:
+Trigger **only** for new standalone projects, microservices, packages, or empty/ambiguous workspaces (never for changes inside an already-established project repo):
 > *"Before we begin scaffold and code generation: Do we really need to create a new repository for this task, or should we work directly in the current workspace directory?"*
 
-### Execution based on response:
-* **If User Wants a New Repo**:
-  1. Determine target directory or initialize git via `git init`.
-  2. Create standard `.gitignore`, `README.md`, and license (if needed).
-* **If User Wants to Use Current Workspace**:
-  1. Use existing directory layout and respect existing project conventions.
+Wait for user confirmation before running `git init` or scaffolding top-level repo directories.
 
 ---
 
-## Phase 4: Scaffolding `design.md` & `implementation.md`
+## Phase 4: Spec & Scaffolding Lifecycle
 
-Before writing application code or executing modifying commands:
+### Tier 3 (Greenfield): Full `design.md` & `implementation.md`
+Use Templates 1 & 2 in [references/templates.md](references/templates.md):
+1. **`design.md`**: Architecture overview, technology choices, trade-offs, security, failure modes, and edge cases.
+2. **`implementation.md`**: Numbered milestones, concrete tasks, acceptance criteria, and verification commands.
 
-1. **Create `design.md`**:
-   * Use the template in [references/templates.md](references/templates.md).
-   * Capture system architecture, chosen technologies, trade-offs, and security/edge cases.
-2. **Create `implementation.md`**:
-   * Use the template in [references/templates.md](references/templates.md).
-   * Break work into numbered milestones with clear verification checkpoints.
+### Tier 2 (Brownfield): Delta-Spec & Archive Lifecycle
+Keep existing repos free of stale per-task spec sprawl:
+1. **Create Delta Spec**: Use Template 3 in [references/templates.md](references/templates.md) (`docs/changes/<slug>.md` or feature `change.md`) capturing only **`ADDED`**, **`MODIFIED`**, and **`REMOVED`** behaviors, backward-compatibility risks, and verification steps.
+2. **Implement & Verify**: Keep implementation aligned with the delta spec.
+3. **Post-Merge Archive / Cleanup**: Once merged (or verified and complete on direct-commit branches), fold any lasting architectural/API decisions into living repo docs (`README.md`, `docs/architecture.md`, ADRs) and move the temporary delta spec to `docs/changes/archive/<slug>.md` (or delete it cleanly).
 
 ---
 
-## Phase 5: Mandatory Sub-Agent Review (Goldfish & Elephant Approach)
+## Phase 5: Read-Only Sub-Agent Review (Architectural & Spec Docs Only)
 
-After any creation or modification of `.md` files (such as `design.md`, `implementation.md`, architectural specs, or docs), the agent **MUST** invoke a sub-agent to perform the dual-pass review:
+### Trigger Scope
+Run Phase 5 **only** after creating or materially updating architectural or specification documents (`design.md`, `implementation.md`, RFCs, or architecture/contract-changing delta specs).
+**Exempt**: Routine edits to `README.md`, `THIRD_PARTY_NOTICES.md`, changelogs, typos, or code comments.
 
-### Invocation Pattern:
+### Antigravity Invocation Pattern (Flat Schema)
+Always use read-only inspection (`Workspace: "inherit"`) so the reviewer reports findings without editing files directly:
+
 ```json
 invoke_subagent({
-  "Subagents": [
-    {
-      "TypeName": "self",
-      "Role": "Goldfish & Elephant Reviewer",
-      "Prompt": "Perform a rigorous dual-perspective review of the recently modified markdown files:\n\n1. 🐘 Elephant Review (Macro/Architecture): Scrutinize system architecture, component boundaries, long-term trade-offs, scalability, data integrity, security, and unaddressed systemic risks ('elephant in the room').\n2. 🐟 Goldfish Review (Micro/Precision & Detail): Scrutinize granular details, step clarity, actionable acceptance criteria, command/path validity, broken links, typos, and edge-case coverage.\n\nReport all findings and actionable corrections."
-    }
-  ]
+  "TypeName": "self",
+  "Role": "Goldfish & Elephant Reviewer",
+  "Prompt": "Perform a strictly read-only (do not edit files) dual-perspective review of [list spec/architecture files]:\n\n1. 🐘 Elephant Review (Macro/Architecture): Scrutinize system architecture, component boundaries, scalability, backward compatibility, data integrity, security, and unaddressed systemic risks.\n2. 🐟 Goldfish Review (Micro/Precision & Detail): Scrutinize step clarity, unambiguous acceptance criteria, command/path validity, broken links, typos, and edge-case coverage.\n\nReport all findings and actionable corrections."
 })
 ```
 
-### Review Processing:
-1. Wait for the sub-agent review to conclude.
-2. Incorporate necessary corrections or refinements into the markdown documents.
-3. Only proceed to presenting the finalized plan to the user or writing source code after the review is satisfied.
+For heavy architectural specs (`design.md` / RFCs) when `principal-architect` is available, escalate the macro architecture check to the dedicated read-only specialist:
+
+```json
+invoke_subagent({
+  "TypeName": "principal-architect",
+  "Role": "Principal Architect Spec Reviewer",
+  "Prompt": "Critique [spec/design files] for failure modes, system boundaries, backward compatibility, security risks, and simpler alternatives."
+})
+```
+
+### Review Processing
+1. Wait for the sub-agent review to finish.
+2. Address critical 🐘 Elephant and 🐟 Goldfish findings in the spec documents.
+3. Proceed to user sign-off / implementation once clean.

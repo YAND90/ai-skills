@@ -83,3 +83,39 @@ Brief summary of what this project/feature accomplishes, the problem it solves, 
   1. Step 1: ...
   2. Step 2: ...
 ```
+
+---
+
+## 3. Brownfield Delta-Spec (`change.md` / `docs/changes/<slug>.md`) Template
+
+Use for **Tier 2** brownfield changes in existing repositories to specify only what changes without rewriting living documentation.
+
+```markdown
+# Change Delta Spec: [Short Title]
+
+## 1. Context & Motivation
+Brief statement of the problem or incremental goal within the existing codebase.
+
+## 2. Delta Specification
+
+### ADDED
+* New behaviors, endpoints, CLI flags, config keys, or files introduced.
+
+### MODIFIED
+* Existing behaviors, contracts, or components altered (explicitly note before -> after).
+
+### REMOVED
+* Deprecated or removed behaviors, flags, files, or code paths.
+
+## 3. Risks, Backward Compatibility & Edge Cases
+* Compatibility impact on existing callers, schemas, or configs.
+* Edge cases, failure modes, and rollback considerations.
+
+## 4. Verification Plan
+* **Automated Commands**: `[e.g., python -m unittest / pytest / npm test]`
+* **Regression / Manual Checks**: `[Specific edge cases or live checks to verify]`
+
+## 5. Post-Merge Archive Checklist
+- [ ] Fold durable architectural/API updates into living docs (`README.md`, `docs/architecture.md`, etc.).
+- [ ] Archive this delta spec to `docs/changes/archive/<slug>.md` or delete it so temporary specs do not drift.
+```

@@ -2,7 +2,7 @@
 
 The `principal-engineer` plugin adapts and distills engineering patterns from the following open-source projects, all distributed under the MIT License:
 
-1. **`obra/superpowers`** — `skills/verification-before-completion/SKILL.md` and `skills/receiving-code-review/SKILL.md`
+1. **`obra/superpowers`** — `skills/verification-before-completion/SKILL.md`, `skills/receiving-code-review/SKILL.md`, `skills/test-driven-development/SKILL.md`, and `skills/systematic-debugging/SKILL.md`
    - Repository: https://github.com/obra/superpowers
    - Copyright (c) 2025 Jesse Vincent
 2. **`andrej-karpathy-skills`** — 4 LLM Coding Guidelines (`Think Before Coding`, `Simplicity First`, `Surgical Changes`, `Goal-Driven Execution`)

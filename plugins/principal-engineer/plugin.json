@@ -1,8 +1,8 @@
 {
   "name": "principal-engineer",
   "displayName": "Principal Engineer Operating Charter",
-  "version": "1.0.0",
-  "description": "Evidence-first Principal/Staff Software Engineer, System Architect, and Engineering Manager operating charter: anti-hallucination rigor, critical trade-off analysis, Iron-Law verification, and a read-only principal-architect reviewer subagent.",
+  "version": "1.1.0",
+  "description": "Evidence-first Principal/Staff Software Engineer, System Architect, and Engineering Manager operating charter: anti-hallucination rigor, Tier 1/2/3 + EGM workflow router, Iron-Law verification, Red-Green TDD, systematic debugging, and a read-only principal-architect subagent.",
   "author": {
     "name": "YAND90",
     "url": "https://github.com/YAND90/ai-skills"

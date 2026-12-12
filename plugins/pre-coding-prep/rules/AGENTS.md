@@ -1,34 +1,29 @@
-# Mandatory Pre-Implementation Protocol
+# Scale-Adaptive Pre-Implementation Protocol
 
-Before implementing any new coding task, project, or feature, the agent MUST execute the following preparation protocol. Do NOT jump straight into writing code.
+Match preparation depth to task scope instead of applying full greenfield ceremony to every edit.
+
+## 0. Task-Sizing Gate (Choose Tier Before Starting)
+* **Tier 1 — Trivial** (typos, single-file tweaks, comment/`README.md` edits, simple isolated bugfixes): Skip pre-coding Phases 1–5; proceed to surgical edits + verification (code changes still follow TDD/debugging & code review).
+* **Tier 2 — Small / Brownfield Change** (targeted feature or refactor in an existing repository): Check active local `<skills>`, skip Phase 3 (repo gate) and public GitHub search unless introducing an unfamiliar stack/SDK, and draft a lightweight **brownfield delta spec** (`docs/changes/<slug>.md` or feature dir) covering only `ADDED` / `MODIFIED` / `REMOVED` changes, risks, and verification. Fold lasting decisions into living docs and archive/delete the temporary delta spec after merge. Trigger Phase 5 review only if architecture or public contracts change.
+* **Tier 3 — Major Feature / New Project (Greenfield)**: Execute Phases 1–5 below.
 
 ## 1. Technology & Ecosystem Exploration
-* Research and evaluate all available technologies, frameworks, and libraries that can be leveraged for the task.
-* Consider modern best practices, ecosystem compatibility, and active community standards.
-* Avoid outdated libraries or reinventing wheels if battle-tested solutions exist.
+* Applies to Tier 3 (and Tier 2 only when selecting new dependencies or APIs). Evaluate modern standards and trade-offs instead of reinventing wheels or picking outdated libraries.
 
-## 2. Public & Local Skills Discovery
-* **Local Skills**: Check the active `<skills>` catalog in the environment to see if existing tools or workflows apply.
-* **Public Skills**: Search public GitHub repositories (focusing primarily on `github.com/google-antigravity`, official Google agent repositories, and community Antigravity skills) for reusable skills or plugins that can be imported into our development environment.
-* If a relevant public skill is found, propose importing or referencing it before proceeding.
+## 2. Local & Conditional Public Skills Discovery
+* **Local Skills**: Always inspect the active `<skills>` catalog and activate matching domain skills before designing.
+* **Public Skills (Conditional)**: Search public GitHub (`github.com/google-antigravity`, official Google agent repos, community Antigravity skills) **only** when working with an unfamiliar stack, SDK, or domain not already covered locally; propose importing if valuable.
 
-## 3. Repository Confirmation Gate
-* Before starting any new or significant coding task, you MUST explicitly confirm repository requirements with the user:
+## 3. Repository Confirmation Gate (Tier 3 / Ambiguous Workspace Only)
+* Trigger **only** for new standalone projects, services, packages, or empty/ambiguous workspaces (never for routine work inside an already-established repository):
   > *"Do we really need to create a new repository for this project/task, or should we proceed in the current workspace/directory?"*
-* Wait for the user's answer before creating a new git repository or folder structure.
+* Wait for user confirmation before initializing a new repo or root folder structure.
 
-## 4. Design and Implementation Documentation
-* Before writing source code, create two structured markdown documents:
-  * `design.md`: Architecture overview, component relationships, technology selections, data flow, and trade-offs.
-  * `implementation.md`: Step-by-step milestone plan, task checklist, acceptance criteria, and verification strategy.
-* For detailed workflows and templates, activate and follow the `pre-coding-discovery-and-scaffolding` skill.
+## 4. Design & Implementation Documentation
+* **Tier 3**: Create `design.md` (architecture, tech choices, data flow, trade-offs) and `implementation.md` (milestones, acceptance criteria, verification).
+* **Tier 2**: Create a lightweight delta spec (`change.md` / `docs/changes/<slug>.md`) with `ADDED` / `MODIFIED` / `REMOVED` sections, and archive or delete it once merged into living docs.
+* Activate `pre-coding-discovery-and-scaffolding` for full workflow details and templates.
 
-## 5. Mandatory Sub-Agent Review: Goldfish & Elephant Approach
-* **Trigger**: After ANY creation or modification of markdown (`.md`) files (such as `design.md`, `implementation.md`, architectural specs, or project documentation), the agent **MUST** invoke a sub-agent (using `invoke_subagent` with the role `Goldfish & Elephant Reviewer`).
-* **Sub-Agent Review Requirements**:
-  * **🐘 The Elephant Pass (Macro / Architectural)**:
-    * Scrutinize system architecture, component boundaries, scalability, backward compatibility, and long-term technical debt.
-    * Identify any "elephant in the room" (critical risks, unstated assumptions, security vulnerabilities, or missing distributed state concerns).
-  * **🐟 The Goldfish Pass (Micro / Precision & Detail)**:
-    * Scrutinize granular details: step clarity, unambiguous acceptance criteria, parameter accuracy, broken links/file references, typos, and edge-case handling.
-* The agent must address any critical issues flagged by the sub-agent review before presenting the finalized plan to the user or proceeding to code implementation.
+## 5. Mandatory Sub-Agent Review: Goldfish & Elephant Approach (Spec/Architecture Docs Only)
+* **Trigger**: After creating or materially modifying **architectural or spec documents** (`design.md`, `implementation.md`, RFCs, or major delta specs) — explicitly **exempt** routine `README.md`, changelog, notice, or typo edits.
+* **Action**: Invoke read-only `TypeName: "self"` (`Role: "Goldfish & Elephant Reviewer"`, no edits) for 🐘 Elephant (architecture, boundaries, scalability, systemic risks) and 🐟 Goldfish (step clarity, verifiable criteria, paths, edge cases) review—also escalating heavy architectural specs to `principal-architect` when available—and resolve critical findings before coding.
