@@ -35,7 +35,7 @@ For **Claude Code** and **Codex**, pair [principal-engineer.md](./universal/prin
 ---
 
 ## 🛠️ Antigravity Plugins
-If you are using **Google Antigravity**, these 3 companion plugins are pre-packaged with `plugin.json` manifests, `SKILL.md` frontmatter, and flat `invoke_subagent` loops (with zero pre-coding overlap with official Google **EGM**):
+If you are using **Google Antigravity**, these 4 companion plugins are pre-packaged with `plugin.json` manifests, `SKILL.md` frontmatter, and flat `invoke_subagent` loops (with zero pre-coding overlap with official Google **EGM**):
 
 ### 1. [Principal Engineer Operating Charter (`plugins/principal-engineer`)](./plugins/principal-engineer/)
 An evidence-first Principal/Staff Engineer, System Architect, and Engineering Manager operating role combining Karpathy's 4 coding guidelines, anti-hallucination rigor, the Tier 1/2/3 + EGM workflow router (with missing-EGM `<plugin-card>` detection), Red-Green TDD, root-cause debugging, and the Iron Law of Verification.
@@ -56,11 +56,16 @@ A zero-dependency, read-only Python 3.12+ CLI and Antigravity skill for auditing
 * **`skills/antigravity-env-doctor/scripts/agy_doctor.py`**: Standalone CLI supporting `audit` (including `HYG-004` companion EGM detection), `inventory`, `budget`, and `validate` (`text`, `json`, `markdown` outputs).
 * **Optional CLI install**: Run `pip install -e .` from the repo root to expose `agy-env-doctor` globally.
 
+### 4. [Portable Markdown Memory (`plugins/portable-memory`)](./plugins/portable-memory/)
+An opt-in (`"disabled": true`), zero-dependency Python 3.12+ cross-session memory plugin backed by private local or GitHub Git-tracked Markdown.
+* **`hooks.json` & `scripts/session_start.py`**: Fail-open `SessionStart` index injection (zero `Stop` hooks, `<= 10 KB` default Markdown budget), machine-local session registration, and rate-limited missed-run catch-up notices (`notice_state.json`).
+* **`skills/memory-setup|dream|review/SKILL.md` & `agents/memory-extractor.md`**: Guided private initialization, tier-isolated batch consolidation (`synced` vs. gitignored `local-projects/`), sanitization, `governance/CHANGELOG.md` + `governance/PROPOSALS.md` governance (`proposals list|accept|dismiss`), fail-closed weekly review/push, and Codex user-global `AGENTS.md` pointer export (`export --target codex`).
+
 ### Installation (Antigravity)
 You can load these globally by adding this repository's `plugins/` subdirectory (e.g., `<path-to-repo>/plugins`) to your `~/.gemini/config/plugins.json` configuration.
 
 ### Recommended Stack with Official Google EGM
-Pair these 3 plugins (or `universal/principal-engineer.md` + `universal/code-review.md`) with Google's official **Elephant-Goldfish Model (`egm`)** (`https://github.com/google/elephant-goldfish-model`) for Tier-3 specs:
+Pair these 4 plugins (or `universal/principal-engineer.md` + `universal/code-review.md`) with Google's official **Elephant-Goldfish Model (`egm`)** (`https://github.com/google/elephant-goldfish-model`) for Tier-3 specs:
 * **Antigravity**: Install `Elephant-Goldfish Model` (`antigravity-plugins-official/plugin/egm`) from the Antigravity Marketplace so updates stay automatic (or `agy plugin install https://github.com/google/elephant-goldfish-model` on `agy CLI >= 1.4.8`; on older CLI releases use the Marketplace card or EGM's manual bundle install). `principal-engineer` auto-detects missing `egm-*` subagents on Tier 3 (when `invoke_subagent` is exposed) and surfaces the Marketplace card, and `antigravity-env-doctor` flags missing/disabled `egm` via `HYG-004`.
 * **Claude Code**: `claude plugin marketplace add google/elephant-goldfish-model && claude plugin install egm@egm`
 * **Codex**: `codex plugin marketplace add google/elephant-goldfish-model && codex plugin add egm@egm`

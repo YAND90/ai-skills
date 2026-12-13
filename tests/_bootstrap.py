@@ -14,5 +14,7 @@ SCRIPTS_DIR = (
     / "antigravity-env-doctor"
     / "scripts"
 )
-if str(SCRIPTS_DIR) not in sys.path:
-    sys.path.insert(0, str(SCRIPTS_DIR))
+PM_SCRIPTS_DIR = REPO_ROOT / "plugins" / "portable-memory" / "scripts"
+for path in (SCRIPTS_DIR, PM_SCRIPTS_DIR):
+    if str(path) not in sys.path:
+        sys.path.insert(0, str(path))

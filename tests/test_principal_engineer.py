@@ -467,6 +467,7 @@ class TestWorkflowPluginsContracts(unittest.TestCase):
     EXPECTED_PLUGINS = {
         "antigravity-env-doctor",
         "code-review-protocol",
+        "portable-memory",
         "principal-engineer",
     }
     CHARTER_PLUGINS = ("principal-engineer", "code-review-protocol")

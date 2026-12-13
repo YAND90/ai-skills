@@ -1,0 +1,20 @@
+{
+  "name": "portable-memory",
+  "displayName": "Portable Markdown Memory",
+  "version": "0.1.0",
+  "description": "Private, Git-backed Markdown cross-session memory for Google Antigravity with sanitized batch consolidation and cross-harness portability.",
+  "author": {
+    "name": "YAND90",
+    "url": "https://github.com/YAND90/ai-skills"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/YAND90/ai-skills"
+  },
+  "disabled": true,
+  "suggestedPrompts": [
+    "Set up private local or GitHub memory storage using /memory-setup",
+    "Consolidate completed sessions into Markdown memory via /memory-dream",
+    "Audit unpushed memory history for sensitive data and push via /memory-review"
+  ]
+}
