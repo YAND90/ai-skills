@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import shutil
 import subprocess
 import sys
@@ -30,7 +29,6 @@ DOCTOR_SCRIPT = (
     / "agy_doctor.py"
 )
 PE_PLUGIN_DIR = PLUGINS_ROOT / "principal-engineer"
-_INVOKE_SUBAGENT_RE = re.compile(r"invoke_subagent\(\s*(\{.*?\})\s*\)", re.DOTALL)
 
 
 def _find_bash() -> str | None:
@@ -60,13 +58,9 @@ def _run_cmd(
     )
 
 
-def _extract_invoke_subagent_calls(markdown_text: str) -> list[dict[str, object]]:
-    calls: list[dict[str, object]] = []
-    for match in _INVOKE_SUBAGENT_RE.finditer(markdown_text):
-        parsed = json.loads(match.group(1))
-        assert isinstance(parsed, dict)
-        calls.append(parsed)
-    return calls
+def universal_bundle(*names: str) -> str:
+    parts = [(REPO_ROOT / "universal" / f"{name}.md").read_text(encoding="utf-8").strip() for name in names]
+    return "\n\n---\n\n".join(parts) + "\n"
 
 
 class TestPrincipalEngineerPlugin(unittest.TestCase):
@@ -124,22 +118,17 @@ class TestPrincipalEngineerPlugin(unittest.TestCase):
                 self.assertTrue(out_file.is_file(), f"Missing {rel}")
                 raw_bytes = out_file.read_bytes()
                 self.assertFalse(raw_bytes.startswith(b"\xef\xbb\xbf"), f"{rel} must be BOM-less UTF-8")
-                content = raw_bytes.decode("utf-8")
+                content = raw_bytes.decode("utf-8").replace("\r\n", "\n")
                 # Verify real UTF-8 symbols preserved (no Windows-1252 mojibake!)
                 self.assertIn("\u2014", content)  # em-dash
-                self.assertIn("\U0001f418", content)  # elephant emoji
-                self.assertIn("\U0001f41f", content)  # fish emoji
-                self.assertNotIn("\u00e2\u20ac\u201d", content)  # mojibake em-dash
-                self.assertNotIn("\u00f0\u0178", content)  # mojibake emoji prefix
-                idx_pe = content.find("# Principal Engineer")
-                idx_rev = content.find("Code Review")
-                self.assertIn("\n\n---\n\n", content)
+                self.assertNotIn("\u00e2\u20ac\u201d", content)
+                self.assertNotIn("\u00f0\u0178", content)
                 if rel == ".cursorrules":
-                    idx_prep = content.find("Pre-Coding")
-                    self.assertTrue(0 <= idx_pe < idx_prep < idx_rev)
+                    self.assertIn("\U0001f418", content)
+                    self.assertIn("\U0001f41f", content)
+                    self.assertEqual(content, universal_bundle("principal-engineer", "pre-coding-prep", "code-review"))
                 else:
-                    self.assertNotIn("Pre-Coding", content, f"{rel} should rely on EGM instead of universal/pre-coding-prep.md")
-                    self.assertTrue(0 <= idx_pe < idx_rev)
+                    self.assertEqual(content, universal_bundle("principal-engineer"))
 
             # Case 1b: Explicit -Tool codex -> writes root AGENTS.md (EGM bundle) only
             ws_codex = tmp / "ws_codex"
@@ -154,9 +143,9 @@ class TestPrincipalEngineerPlugin(unittest.TestCase):
             self.assertTrue(codex_file.is_file())
             codex_bytes = codex_file.read_bytes()
             self.assertFalse(codex_bytes.startswith(b"\xef\xbb\xbf"))
-            codex_text = codex_bytes.decode("utf-8")
+            codex_text = codex_bytes.decode("utf-8").replace("\r\n", "\n")
             self.assertNotIn("Pre-Coding", codex_text)
-            self.assertTrue(0 <= codex_text.find("# Principal Engineer") < codex_text.find("Code Review"))
+            self.assertEqual(codex_text, universal_bundle("principal-engineer"))
             self.assertFalse((ws_codex / ".cursorrules").exists())
             self.assertFalse((ws_codex / "CLAUDE.md").exists())
             self.assertFalse((ws_codex / ".clauderules").exists())
@@ -271,6 +260,140 @@ class TestPrincipalEngineerPlugin(unittest.TestCase):
             self.assertEqual(proc_ps_all_dir.returncode, 0)
             self.assertTrue((ws_named_all / ".cursorrules").is_file())
 
+    def test_migration_guards_preserve_old_rules_and_require_lite(self) -> None:
+        ps = shutil.which("powershell") or shutil.which("pwsh")
+        bash = _find_bash()
+        if not (ps or bash):
+            self.skipTest("No bootstrap shell")
+        for exe in filter(None, (ps, bash)):
+            with self.subTest(exe=exe), tempfile.TemporaryDirectory() as td:
+                root = Path(td)
+                home = root / "home"
+                plugins = home / ".gemini/config/plugins"
+                pe = plugins / "principal-engineer"
+                (pe / "rules").mkdir(parents=True)
+                (pe / "plugin.json").write_text('{"name":"principal-engineer","version":"1.1.0"}')
+                (pe / "rules/AGENTS.md").write_text("Old design routing only")
+                egm = plugins / "9876"
+                egm.mkdir()
+                (egm / "plugin.json").write_text('{"name":"egm"}')
+                env = dict(os.environ, HOME=str(home), USERPROFILE=str(home))
+
+                def run(target: str, ws: Path):
+                    ws.mkdir(exist_ok=True)
+                    args = ([exe, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                             str(REPO_ROOT / "init-workspace.ps1"), "-Tool", target, "-TargetDir"]
+                            if exe == ps else [exe, str(REPO_ROOT / "init-workspace.sh"), target])
+                    return _run_cmd([*args, str(ws)], env=env)
+
+                ws = root / "existing"
+                old = run("agy", ws)
+                self.assertEqual(old.returncode, 0, old.stderr)
+                self.assertIn("Principal Engineer 1.2.0", old.stdout)
+                self.assertIn("missing egm-lite", old.stdout)
+                self.assertFalse((ws / ".agents/rules/AGENTS.md").exists())
+                collection = root / "collection"
+                (collection / "old").mkdir(parents=True)
+                (collection / "old/plugin.json").write_text('{"name":"egm"}')
+                config = plugins.parent / "plugins.json"
+                for top, entry, expected in (
+                    ({}, {"exclude": ["^old$"]}, "missing egm-lite"),
+                    ({"include_only": ["^new"]}, {"include_only": ["old"]}, "missing egm-lite"),
+                    ({"exclude": ["ld$"]}, {}, "missing egm-lite"),
+                    ({}, {"include_only": ["^new", "^old$"]}, "Multiple EGM"),
+                    ({"inherits": [{"path": "more.json"}]}, {}, "unverified"),
+                    ({}, {"exclude": ["^(old|new)$"]}, "unverified"),
+                    ({}, {"exclude": ["["]}, "unverified"),
+                    ({"include_only": ["^new$"]}, {"exclude": ["["]}, "unverified"),
+                ):
+                    with self.subTest(top=top, entry=entry):
+                        config.write_text(json.dumps({**top, "entries": [{"path": str(collection), **entry}]}))
+                        probe = run("agy", ws)
+                        self.assertEqual(probe.returncode, 0, probe.stderr)
+                        self.assertIn(expected, probe.stdout)
+                hidden = root / ".hidden-egm"
+                hidden.mkdir()
+                (hidden / "plugin.json").write_text('{"name":"egm"}')
+                if os.name == "nt":
+                    _run_cmd(["attrib.exe", "+h", str(hidden)], check=True)
+                config.write_text(json.dumps({"entries": [{"path": str(hidden)}]}))
+                direct = run("agy", ws)
+                self.assertEqual(direct.returncode, 0, direct.stderr)
+                self.assertIn("Multiple EGM", direct.stdout)
+                config.write_text('{"entries":[]}')
+                extra = plugins / "egm"
+                extra.mkdir()
+                (extra / "plugin.json").write_text('{"name":"egm"}')
+                (extra / "skills/egm-lite").mkdir(parents=True)
+                (extra / "skills/egm-lite/SKILL.md").write_text("---\nname: egm-lite\ndescription: Review\n---\n")
+                self.assertIn("Multiple EGM", run("agy", ws).stdout)
+                (extra / "plugin.json").write_text('{"name":"other"}')
+                self.assertIn("missing egm-lite", run("agy", ws).stdout)
+                skill = egm / "skills/egm-lite/SKILL.md"
+                skill.parent.mkdir(parents=True)
+                for content in ("broken", "---\nname: another-skill\ndescription: Review\n---\n"):
+                    skill.write_text(content)
+                    probe = run("agy", ws)
+                    self.assertEqual(probe.returncode, 0, probe.stderr)
+                    self.assertIn("unverified", probe.stdout)
+                    self.assertIn("Environment Doctor", probe.stdout)
+                skill.write_text("---\nname: egm-lite\ndescription: Review\n---\n")
+                pe.rename(root / "archived")
+                migrated = run("agy", ws)
+                self.assertEqual(migrated.returncode, 0, migrated.stderr)
+                self.assertNotIn("missing egm-lite", migrated.stdout)
+                self.assertIn("unverified", migrated.stdout)
+                self.assertEqual((ws / ".agents/rules/AGENTS.md").read_text(encoding="utf-8"),
+                                 universal_bundle("principal-engineer"))
+
+                self.assertEqual(run("agy", ws).returncode, 0, "An identical current charter must be safe to refresh")
+                legacy = b"# Principal Engineer\n\n---\n\n# Universal Code Review Protocol (Goldfish & Elephant)\nKeep project notes\n"
+                for target, path in (("codex", "AGENTS.md"), ("claude", "CLAUDE.md"),
+                                     ("agy", ".agents/rules/AGENTS.md")):
+                    dest = ws / path
+                    dest.write_bytes(legacy)
+                    proc = run(target, ws)
+                    self.assertNotEqual(proc.returncode, 0)
+                    self.assertIn("migration", (proc.stdout + proc.stderr).lower())
+                    self.assertEqual(dest.read_bytes(), legacy)
+                self.assertNotEqual(run("all", ws).returncode, 0)
+                self.assertFalse((ws / ".cursorrules").exists())
+
+    def test_legacy_review_install_alone_does_not_suppress_agy_charter(self) -> None:
+        ps = shutil.which("powershell") or shutil.which("pwsh")
+        bash = _find_bash()
+        with tempfile.TemporaryDirectory() as td:
+            home = Path(td) / "home"
+            legacy = home / ".gemini/config/plugins/code-review-protocol"
+            legacy.mkdir(parents=True)
+            (legacy / "plugin.json").write_text('{"name":"code-review-protocol"}', encoding="utf-8")
+            env = dict(os.environ, USERPROFILE=str(home), HOME=str(home))
+            for tool, args in (
+                (ps, ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(REPO_ROOT / "init-workspace.ps1"), "-Tool", "agy", "-TargetDir"]),
+                (bash, [str(REPO_ROOT / "init-workspace.sh"), "agy"]),
+            ):
+                if not tool:
+                    continue
+                with self.subTest(tool=tool):
+                    ws = Path(td) / Path(tool).stem
+                    ws.mkdir()
+                    proc = _run_cmd([tool, *args, str(ws)], env=env)
+                    self.assertEqual(proc.returncode, 0, proc.stderr)
+                    rule = ws / ".agents/rules/AGENTS.md"
+                    self.assertTrue(rule.exists(), proc.stdout)
+                    self.assertEqual(rule.read_text(encoding="utf-8"), universal_bundle("principal-engineer"))
+                    self.assertIn("code-review-protocol", proc.stdout)
+
+                    # This target was skipped before the legacy plugin was retired.
+                    for target, old in (("agy", b"# Mandatory Code Review Protocol\nKeep project notes"),
+                                        ("all", b"Local build steps with no standard heading")):
+                        rule.write_bytes(old)
+                        retry = [target if arg == "agy" else arg for arg in args]
+                        blocked = _run_cmd([tool, *retry, str(ws)], env=env)
+                        self.assertNotEqual(blocked.returncode, 0)
+                        self.assertEqual(rule.read_bytes(), old)
+                        self.assertFalse((ws / ".cursorrules").exists())
+
     def test_init_workspace_bash_parity_args_and_windows_guard(self) -> None:
         bash_exe = _find_bash()
         if not bash_exe:
@@ -298,14 +421,13 @@ class TestPrincipalEngineerPlugin(unittest.TestCase):
             self.assertTrue((ws_sh / "CLAUDE.md").is_file())
 
             sh_bytes = (ws_sh / ".agents" / "rules" / "AGENTS.md").read_bytes()
-            sh_text = sh_bytes.decode("utf-8")
-            self.assertIn("\n\n---\n\n", sh_text)
-            self.assertNotIn("\n\n\n---", sh_text)
-            self.assertFalse(sh_text.endswith("\n\n"))
-            self.assertIn("\U0001f418", sh_text)
-            self.assertNotIn("Pre-Coding", sh_text)
-            self.assertNotIn("Pre-Coding", (ws_sh / "CLAUDE.md").read_text(encoding="utf-8"))
-            self.assertIn("Pre-Coding", (ws_sh / ".cursorrules").read_text(encoding="utf-8"))
+            sh_text = sh_bytes.decode("utf-8").replace("\r\n", "\n")
+            self.assertEqual(sh_text, universal_bundle("principal-engineer"))
+            self.assertEqual((ws_sh / "CLAUDE.md").read_text(encoding="utf-8"), sh_text)
+            self.assertEqual(
+                (ws_sh / ".cursorrules").read_text(encoding="utf-8"),
+                universal_bundle("principal-engineer", "pre-coding-prep", "code-review"),
+            )
 
             ws_claude_sh = tmp / "ws_claude_sh"
             ws_claude_sh.mkdir()
@@ -322,7 +444,7 @@ class TestPrincipalEngineerPlugin(unittest.TestCase):
             proc_codex_sh = _run_cmd([bash_exe, str(sh_script), "codex", str(ws_codex_sh)], env=env_clean)
             self.assertEqual(proc_codex_sh.returncode, 0, f"init-workspace.sh codex failed:\n{proc_codex_sh.stdout}\n{proc_codex_sh.stderr}")
             self.assertIn("codex plugin add egm@egm", proc_codex_sh.stdout)
-            self.assertTrue((ws_codex_sh / "AGENTS.md").is_file())
+            self.assertEqual((ws_codex_sh / "AGENTS.md").read_text(encoding="utf-8"), sh_text)
 
             if ps_exe:
                 ws_ps = tmp / "ws_ps"
@@ -470,7 +592,7 @@ class TestWorkflowPluginsContracts(unittest.TestCase):
         "portable-memory",
         "principal-engineer",
     }
-    CHARTER_PLUGINS = ("principal-engineer", "code-review-protocol")
+    CHARTER_PLUGINS = ("principal-engineer",)
 
     def test_all_discovered_plugins_validate_and_have_strict_manifests(self) -> None:
         self.assertFalse((PLUGINS_ROOT / "pre-coding-prep").exists(), "plugins/pre-coding-prep should be retired in favor of EGM")
@@ -501,7 +623,7 @@ class TestWorkflowPluginsContracts(unittest.TestCase):
             self.assertEqual(manifest.get("name"), plugin_dir.name)
             self.assertRegex(str(manifest.get("version", "")), r"^\d+\.\d+\.\d+$")
             if plugin_dir.name in self.CHARTER_PLUGINS:
-                self.assertEqual(manifest.get("version"), "1.1.0")
+                self.assertEqual(manifest.get("version"), "1.2.0")
             self.assertTrue(str(manifest.get("description", "")).strip(), f"Empty description in {manifest_path}")
             self.assertTrue(set(manifest.keys()).issubset(OFFICIAL_PLUGIN_FIELDS), f"Unexpected fields in {manifest_path}")
             author = manifest.get("author") or {}
@@ -598,34 +720,37 @@ class TestWorkflowPluginsContracts(unittest.TestCase):
         for skill_dir_name in pe_skill_dirs:
             self.assertIn(f"skills/{skill_dir_name}/SKILL.md", notices_text)
 
-    def test_code_review_protocol_cadence_read_only_and_flat_schema(self) -> None:
-        rev_dir = PLUGINS_ROOT / "code-review-protocol"
-        rules_text = (rev_dir / "rules" / "AGENTS.md").read_text(encoding="utf-8")
-        skill_text = (rev_dir / "skills" / "code-review-protocol" / "SKILL.md").read_text(encoding="utf-8")
+    def test_deprecated_plugin_cannot_inject_a_second_reviewer(self) -> None:
+        legacy = PLUGINS_ROOT / "code-review-protocol"
+        manifest = json.loads((legacy / "plugin.json").read_text(encoding="utf-8"))
+        self.assertIs(manifest.get("disabled"), True)
+        self.assertEqual(list(legacy.rglob("SKILL.md")), [])
+        self.assertFalse((legacy / "rules").exists() and any((legacy / "rules").iterdir()))
 
-        for doc_name, text in (("rules/AGENTS.md", rules_text), ("SKILL.md", skill_text)):
-            self.assertIn("principal-architect", text, f"Missing principal-architect in {doc_name}")
-            self.assertIn("read-only", text.lower(), f"Missing read-only guidance in {doc_name}")
-            self.assertIn("per-milestone", text.lower(), f"Missing per-milestone cadence in {doc_name}")
-            self.assertIn("spec compliance", text.lower(), f"Missing spec compliance in {doc_name}")
-            self.assertIn("workspace: inherit", text.replace('"', "").lower(), f"Missing Workspace: inherit in {doc_name}")
-            self.assertIn("fail without the fix", text.lower(), f"Missing regression test rigor in {doc_name}")
-            self.assertIn("iron law", text.lower(), f"Missing Iron-Law re-verification in {doc_name}")
-            self.assertIn("pure doc", text.lower(), f"Missing pure-doc skip scope in {doc_name}")
-            self.assertIn("EGM spec", text, f"Missing EGM spec alignment in {doc_name}")
+    def test_tier_three_preserves_design_review_triggers(self) -> None:
+        for text in (universal_bundle("principal-engineer"),
+                     (PE_PLUGIN_DIR / "rules/AGENTS.md").read_text(encoding="utf-8")):
+            tier = next(line.lower() for line in text.splitlines() if line.startswith("* **Tier 3"))
+            for trigger in ("new projects", "repositories", "packages", "services", "sdks",
+                            "breaking", "auth", "security", "concurrency", "architecture changes",
+                            "open-ended scope", "design review before implementation"):
+                self.assertIn(trigger, tier)
 
-        self.assertIn("/egm:egm-drift-report", skill_text)
+    def test_review_policy_matches_across_hosts(self) -> None:
+        universal = universal_bundle("principal-engineer")
+        agy = (PE_PLUGIN_DIR / "rules/AGENTS.md").read_text(encoding="utf-8")
 
-        self.assertIn("alongside `self`", skill_text)
-        self.assertNotIn('"subagents"', skill_text.lower())
-        calls = _extract_invoke_subagent_calls(skill_text)
-        self.assertEqual(len(calls), 2, "Expected self + principal-architect invoke_subagent examples")
-        types = {c["TypeName"] for c in calls}
-        self.assertEqual(types, {"self", "principal-architect"})
-        for call in calls:
-            self.assertEqual(set(call.keys()), {"TypeName", "Role", "Prompt"})
-        self_call = next(c for c in calls if c["TypeName"] == "self")
-        self.assertIn("do not edit files", str(self_call["Prompt"]).lower())
+        def policy(text: str) -> str:
+            self.assertNotIn("invoke_subagent(", text)
+            self.assertNotIn("dual-pass", text)
+            return text.split("### Review policy", 1)[1].split("## 4.", 1)[0].strip()
+
+        self.assertIn("### Review policy", universal)
+        self.assertIn("### Review policy", agy)
+        self.assertEqual(policy(agy), policy(universal))
+        for marker in ("egm-lite", "per-milestone", "read-only", "security", "scalability",
+                       "fail without the fix", "fresh", "approval"):
+            self.assertIn(marker, policy(universal).lower())
 
     def test_universal_prompts_stay_in_sync_with_plugin_contracts(self) -> None:
         univ_dir = REPO_ROOT / "universal"

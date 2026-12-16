@@ -1,7 +1,7 @@
 {
   "name": "code-review-protocol",
-  "version": "1.1.0",
-  "description": "Read-only Goldfish & Elephant code review protocol with per-milestone cadence, spec-compliance checks, regression test rigor, and principal-architect escalation.",
+  "version": "1.2.0",
+  "description": "Deprecated. Use Principal Engineer with Google EGM Lite for code review. This compatibility manifest has no rules or skills.",
   "author": {
     "name": "YAND90",
     "url": "https://github.com/YAND90/ai-skills"
@@ -9,5 +9,6 @@
   "repository": {
     "type": "git",
     "url": "https://github.com/YAND90/ai-skills"
-  }
+  },
+  "disabled": true
 }

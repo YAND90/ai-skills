@@ -1,6 +1,6 @@
 # Universal Code Review Protocol (Goldfish & Elephant)
 
-**Usage:** Copy this into your `.cursorrules`, Claude Code instructions, or use it as a generic system prompt for code generation tasks.
+**Fallback for non-EGM tools only.** Append this after the charter and preparation prompt in Cursor or other non-EGM configurations. On EGM hosts use Google EGM Lite for changes.
 
 ---
 

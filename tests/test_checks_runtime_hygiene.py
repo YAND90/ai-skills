@@ -196,9 +196,62 @@ class TestRuntimeAndHygieneChecks(unittest.TestCase):
             hyg003 = [f for f in findings if f.check_id == "HYG-003"]
             self.assertEqual(len(hyg003), 1)
 
+    def test_hyg004_lite_must_belong_to_an_enabled_egm_plugin(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            home = Path(td) / ".gemini"
+            plugins = home / "config/plugins"
+            _write(plugins / "router/plugin.json", '{"name":"router"}')
+            rule = _write(plugins / "router/rules/AGENTS.md", "Use /egm:egm-review and /egm:egm-lite.")
+            _write(plugins / "123/plugin.json", '{"name":"egm"}')
+            _write(plugins / "123/skills/egm-review/SKILL.md", "---\nname: egm-review\ndescription: Design\n---\n")
+            lite = "---\nname: egm-lite\ndescription: Review a diff\n---\n"
+            _write(plugins / "router/skills/egm-lite/SKILL.md", lite)
+            _write(plugins / "old/plugin.json", '{"name":"egm","disabled":true}')
+            _write(plugins / "old/skills/egm-lite/SKILL.md", lite)
+
+            def check():
+                snapshot = discover_environment(gemini_home=home, global_only=True, offline=True)
+                return [f for f in run_hygiene_checks(snapshot, AuditConfig()) if f.check_id == "HYG-004"]
+
+            findings = check()
+            self.assertEqual(len(findings), 1)
+            self.assertEqual(findings[0].severity, Severity.WARNING)
+            self.assertEqual(findings[0].evidence["state"], "missing-lite")
+            self.assertIn(str(rule.resolve()), findings[0].paths)
+            self.assertIn("egm-lite", findings[0].remediation)
+            skill = plugins / "123/skills/egm-lite/SKILL.md"
+            _write(skill, "broken skill")
+            self.assertEqual(check()[0].evidence["state"], "missing-lite")
+            _write(skill, lite.replace("name: egm-lite", "name: unrelated"))
+            self.assertEqual(check()[0].evidence["state"], "missing-lite")
+            _write(skill, lite)
+            self.assertEqual(check(), [])
+
+    def test_hyg004_lite_uses_the_winning_plugin_namespace(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            home = Path(td) / ".gemini"
+            plugins = home / "config/plugins"
+            _write(plugins / "router/plugin.json", '{"name":"router"}')
+            _write(plugins / "router/rules/AGENTS.md", "Use /egm:egm-lite.")
+            lite = "---\nname: egm-lite\ndescription: Review a diff\n---\n"
+            _write(plugins / "egm/plugin.json", '{"name":"other"}')
+            _write(plugins / "egm/skills/egm-lite/SKILL.md", lite)
+            snapshot = discover_environment(gemini_home=home, global_only=True, offline=True)
+            self.assertEqual([f.evidence["state"] for f in run_hygiene_checks(snapshot, AuditConfig())
+                              if f.check_id == "HYG-004"], ["missing"])
+
+            _write(plugins / "first/plugin.json", '{"name":"egm"}')
+            _write(plugins / "second/plugin.json", '{"name":"egm"}')
+            _write(plugins / "second/skills/egm-lite/SKILL.md", lite)
+            snapshot = discover_environment(gemini_home=home, global_only=True, offline=True)
+            snapshot.plugins.sort(key=lambda p: p.dir_name)
+            findings = [f for f in run_hygiene_checks(snapshot, AuditConfig()) if f.check_id == "HYG-004"]
+            self.assertEqual([f.evidence["state"] for f in findings], ["missing-lite"])
+            self.assertEqual(findings[0].evidence["pluginDirs"], ["first"])
+
     def test_hyg004_egm_companion_plugin_detection(self) -> None:
         with tempfile.TemporaryDirectory() as td:
-            tmp = Path(td)
+            tmp = Path(td).resolve()
 
             # Case 1: Enabled rule references /egm:egm-* (mixed-case) and no egm plugin is installed -> WARNING
             gem1 = tmp / "case1" / ".gemini"

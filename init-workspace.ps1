@@ -131,12 +131,33 @@ function Test-GlobalAgyPluginsConfigured {
             }
         }
     }
-    foreach ($name in @("principal-engineer", "code-review-protocol")) {
-        if (Test-Path -LiteralPath (Join-Path $GeminiConfig "plugins\$name\plugin.json") -PathType Leaf) {
-            return $true
+    return Test-Path -LiteralPath (Join-Path $GeminiConfig "plugins\principal-engineer\plugin.json") -PathType Leaf
+}
+
+function Test-CollectionMember {
+    param([string]$Name, $Collection, $Entry)
+    # Keep the bootstrap regex subset portable. Doctor handles complex patterns.
+    $included = $true
+    foreach ($layer in @($Collection, $Entry)) {
+        foreach ($field in @("include_only", "exclude")) {
+            if (-not $layer.PSObject.Properties[$field]) { continue }
+            $patterns = $layer.$field
+            if ($null -eq $patterns) { continue }
+            if ($patterns -isnot [array]) { throw "Invalid collection filter" }
+            if (-not $patterns.Count) { continue }
+            $hit = $false
+            foreach ($pattern in $patterns) {
+                if ($pattern -isnot [string] -or $pattern -cnotmatch '^\^?[a-zA-Z0-9_.-]+\$?\z') {
+                    throw "Unsupported collection filter"
+                }
+                if ($Name -cmatch $pattern) { $hit = $true }
+            }
+            # Validate remaining filters even if this one rejects the member.
+            if ($field -eq "exclude" -and $hit) { $included = $false }
+            if ($field -eq "include_only" -and -not $hit) { $included = $false }
         }
     }
-    return $false
+    return $included
 }
 
 function Get-EgmPluginStatus {
@@ -157,26 +178,34 @@ function Get-EgmPluginStatus {
         }
     }
     $PluginsJsonData = Parse-JsoncFile -Path (Join-Path $GeminiConfig "plugins.json")
+    if ($PluginsJsonData -and $PluginsJsonData.PSObject.Properties['inherits'] -and $PluginsJsonData.inherits) {
+        return "unverified"
+    }
     if ($PluginsJsonData -and $PluginsJsonData.PSObject.Properties['entries'] -and $PluginsJsonData.entries) {
         foreach ($entry in $PluginsJsonData.entries) {
             if ($entry -and $entry.PSObject.Properties['path'] -and $entry.path) {
                 $resolved = Resolve-HomeRelativePath -RawPath ([string]$entry.path) -HomeDir $HomeDir
                 if (Test-Path -LiteralPath $resolved -PathType Container) {
-                    if (Test-Path -LiteralPath (Join-Path $resolved "plugin.json") -PathType Leaf) {
-                        [void]$CandidateDirs.Add($resolved)
+                    $members = if (Test-Path -LiteralPath (Join-Path $resolved "plugin.json") -PathType Leaf) {
+                        try { Get-Item -LiteralPath $resolved -Force } catch { return "unverified" }
                     } else {
-                        foreach ($d in (Get-ChildItem -LiteralPath $resolved -Directory -ErrorAction SilentlyContinue)) {
-                            [void]$CandidateDirs.Add($d.FullName)
-                        }
+                        Get-ChildItem -LiteralPath $resolved -Directory -ErrorAction SilentlyContinue
+                    }
+                    foreach ($d in $members) {
+                        try {
+                            if (Test-CollectionMember $d.Name $PluginsJsonData $entry) {
+                                [void]$CandidateDirs.Add($d.FullName)
+                            }
+                        } catch { return "unverified" }
                     }
                 }
             }
         }
     }
 
-    $DisabledDirs = New-Object System.Collections.Generic.List[string]
+    $status = "missing"
     $ManifestRels = @("plugin.json", ".antigravity-plugin\plugin.json", ".gemini-plugin\plugin.json")
-    foreach ($dirPath in $CandidateDirs) {
+    foreach ($dirPath in ($CandidateDirs | Select-Object -Unique)) {
         $dirName = Split-Path -Path $dirPath -Leaf
         $manifest = $null
         $foundManifest = $false
@@ -194,7 +223,7 @@ function Get-EgmPluginStatus {
         if ($manifest -and $manifest.PSObject.Properties['name'] -and $manifest.name) {
             $effName = [string]$manifest.name
         }
-        if ($effName.ToLowerInvariant() -ne "egm" -and $dirName.ToLowerInvariant() -ne "egm") {
+        if ($effName.ToLowerInvariant() -ne "egm") {
             continue
         }
 
@@ -208,18 +237,16 @@ function Get-EgmPluginStatus {
                 $enabled = [bool]$entryCfg.enabled
             }
         }
-        if ($enabled) {
-            return "enabled"
-        }
-        if (-not $DisabledDirs.Contains($dirName)) {
-            [void]$DisabledDirs.Add($dirName)
+        if ($status -ne "missing") { return "ambiguous" }
+        if (-not $enabled) {
+            $status = "disabled:$dirName"
+        } elseif (Test-Path -LiteralPath (Join-Path $dirPath "skills\egm-lite\SKILL.md") -PathType Leaf) {
+            $status = "unverified"
+        } else {
+            $status = "missing-lite"
         }
     }
-
-    if ($DisabledDirs.Count -gt 0) {
-        return "disabled:$($DisabledDirs[0])"
-    }
-    return "missing"
+    return $status
 }
 
 function Test-AntigravityWorkspaceRulesExist {
@@ -241,6 +268,21 @@ function Test-AntigravityWorkspaceRulesExist {
     return $false
 }
 
+$UniversalRole = (Read-Utf8BomSafe -Path (Join-Path $ScriptDir "universal\principal-engineer.md")).TrimStart([char]0xFEFF).Trim()
+
+# Check every selected EGM target before writing any part of an "all" bundle.
+function Assert-SafeCharterTarget {
+    param([string]$RelativePath)
+    $file = Join-Path $TargetPath $RelativePath
+    if ((Test-Path -LiteralPath $file -PathType Leaf) -and
+        ((Read-Utf8BomSafe -Path $file).Replace("`r`n", "`n").TrimEnd() -cne $UniversalRole.Replace("`r`n", "`n"))) {
+        throw "$file - Existing instructions need manual migration. Keep them until you verify egm-lite and merge the complete current charter from an empty staging folder. See README.md."
+    }
+}
+if ($Tool -eq "codex") { Assert-SafeCharterTarget "AGENTS.md" }
+if ($Tool -in @("claude", "all")) { Assert-SafeCharterTarget "CLAUDE.md" }
+if ($Tool -in @("agy", "all")) { Assert-SafeCharterTarget ".agents\rules\AGENTS.md" }
+
 Write-Host "Initializing AI Workspace in $TargetPath for tool: $Tool" -ForegroundColor Cyan
 
 # 1. Initialize Git if not present
@@ -254,17 +296,16 @@ if (-not (Test-Path -LiteralPath (Join-Path $TargetPath ".git"))) {
 
 # 2. Build clean bundles:
 #    - Fallback bundle (Cursor / non-EGM tools): mindset -> pre-coding-prep -> code review
-#    - EGM tools bundle (Claude / Codex / Antigravity): mindset -> code review (specs handled by official Google EGM)
-$UniversalRole = (Read-Utf8BomSafe -Path (Join-Path $ScriptDir "universal\principal-engineer.md")).TrimStart([char]0xFEFF).Trim()
-$UniversalPrep = (Read-Utf8BomSafe -Path (Join-Path $ScriptDir "universal\pre-coding-prep.md")).TrimStart([char]0xFEFF).Trim()
-$UniversalReview = (Read-Utf8BomSafe -Path (Join-Path $ScriptDir "universal\code-review.md")).TrimStart([char]0xFEFF).Trim()
-$FallbackRules = (($UniversalRole, $UniversalPrep, $UniversalReview) -join "`n`n---`n`n") + "`n"
-$EgmToolsRules = (($UniversalRole, $UniversalReview) -join "`n`n---`n`n") + "`n"
+#    - EGM tools bundle (Claude / Codex / Antigravity): charter only. Google EGM handles designs and diffs.
+$EgmToolsRules = $UniversalRole + "`n"
 
 $RepoPluginsDir = Join-Path $ScriptDir "plugins"
 $HasGlobalAgy = Test-GlobalAgyPluginsConfigured -RepoPluginsDir $RepoPluginsDir -HomeDir $UserHome
 
 if ($Tool -eq "cursor" -or $Tool -eq "all") {
+    $UniversalPrep = (Read-Utf8BomSafe -Path (Join-Path $ScriptDir "universal\pre-coding-prep.md")).TrimStart([char]0xFEFF).Trim()
+    $UniversalReview = (Read-Utf8BomSafe -Path (Join-Path $ScriptDir "universal\code-review.md")).TrimStart([char]0xFEFF).Trim()
+    $FallbackRules = (($UniversalRole, $UniversalPrep, $UniversalReview) -join "`n`n---`n`n") + "`n"
     Write-Host "Configuring Cursor (.cursorrules with pre-coding-prep fallback)..."
     Write-Utf8NoBom -Path (Join-Path $TargetPath ".cursorrules") -Content $FallbackRules
 }
@@ -292,8 +333,11 @@ if ($Tool -eq "all") {
 }
 
 if ($Tool -eq "agy" -or $Tool -eq "all") {
+    if ($UserHome -and (Test-Path -LiteralPath (Join-Path $UserHome ".gemini\config\plugins\code-review-protocol\plugin.json") -PathType Leaf)) {
+        Write-Host "Legacy code-review-protocol detected. Verify the new charter and egm-lite before disabling older copies." -ForegroundColor Yellow
+    }
     if (-not $ForceAgyFallback -and $HasGlobalAgy) {
-        Write-Host "Skipping .agents/rules/AGENTS.md: global Antigravity plugins are already active (avoids DUP-001 rule duplication). Pass -ForceAgyFallback to emit standalone workspace rules." -ForegroundColor Yellow
+        Write-Host "Skipping .agents/rules/AGENTS.md to avoid DUP-001. Verify global Principal Engineer 1.2.0 or later is active with the new review policy before retiring the previous reviewer. Pass -ForceAgyFallback to emit standalone workspace rules." -ForegroundColor Yellow
     } else {
         Write-Host "Configuring Antigravity (.agents/rules/AGENTS.md)..."
         $AgentDir = Join-Path $TargetPath ".agents\rules"
@@ -309,7 +353,13 @@ if ($Tool -eq "agy" -or $Tool -eq "all") {
     if ($egmStatus -like "disabled:*") {
         $egmDirName = $egmStatus.Substring(9)
         Write-Host "Note: Official Google EGM plugin is installed ($egmDirName) but disabled. Enable it in Antigravity Customizations (customization://$egmDirName)." -ForegroundColor Yellow
-    } elseif ($egmStatus -ne "enabled") {
+    } elseif ($egmStatus -eq "ambiguous") {
+        Write-Host "Multiple EGM installations found. Resolve DUP-004 and verify the active egm-lite before migration." -ForegroundColor Yellow
+    } elseif ($egmStatus -eq "missing-lite") {
+        Write-Host "Enabled Google EGM is missing egm-lite. Upgrade EGM and verify diff review before retiring the previous reviewer." -ForegroundColor Yellow
+    } elseif ($egmStatus -eq "unverified") {
+        Write-Host "EGM Lite is unverified. Run Environment Doctor (HYG-004) and confirm a fresh egm-lite diff review before migration." -ForegroundColor Yellow
+    } else {
         Write-Host "Note: Official Google EGM plugin not detected under ~/.gemini/config/plugins. Install 'Elephant-Goldfish Model' (antigravity-plugins-official/plugin/egm) from Antigravity Marketplace." -ForegroundColor Yellow
     }
 }

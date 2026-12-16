@@ -161,7 +161,7 @@ def _check_mixed_workspace_dotdirs(snapshot: EnvironmentSnapshot) -> list[Findin
 
 
 def _check_egm_companion_plugin(snapshot: EnvironmentSnapshot) -> list[Finding]:
-    """HYG-004: Verify official Google EGM plugin is installed & enabled when active rules route to it."""
+    """HYG-004: Check the enabled EGM installation and any required Lite review skill."""
     egm_rules = [
         r
         for r in snapshot.all_rules(include_builtin=False, enabled_only=True)
@@ -173,10 +173,34 @@ def _check_egm_companion_plugin(snapshot: EnvironmentSnapshot) -> list[Finding]:
     egm_plugins = [
         p
         for p in snapshot.plugins
-        if p.effective_name.lower() == "egm" or p.dir_name.lower() == "egm"
+        if p.effective_name.lower() == "egm"
     ]
-    if any(p.enabled for p in egm_plugins):
-        return []
+    lite_rules = [r for r in egm_rules if "/egm:egm-lite" in r.normalized_body.lower()]
+    # DUP-004: a shadowed provider cannot supply skills to the winning namespace.
+    if lite_rules:
+        egm_plugins = egm_plugins[:1]
+    enabled = [p for p in egm_plugins if p.enabled]
+    if enabled:
+        if not lite_rules or any(
+            skill.is_enabled and skill.name == "egm-lite" and skill.description and not skill.frontmatter_error
+            for plugin in enabled
+            for skill in plugin.skills
+        ):
+            return []
+        return [
+            Finding(
+                check_id="HYG-004",
+                severity=Severity.WARNING,
+                category="hygiene",
+                title="Enabled Google EGM lacks a usable egm-lite skill",
+                message="Active rules require diff review, but the active EGM plugin lacks valid egm-lite metadata.",
+                paths=tuple(str(r.path) for r in lite_rules) + tuple(str(p.root_path) for p in enabled),
+                remediation=(
+                    "Upgrade or repair Google EGM. Confirm egm-lite can review a diff before retiring the previous reviewer."
+                ),
+                evidence={"state": "missing-lite", "pluginDirs": [p.dir_name for p in enabled]},
+            )
+        ]
 
     rule_paths = tuple(str(r.path) for r in egm_rules)
     if egm_plugins:
@@ -204,7 +228,7 @@ def _check_egm_companion_plugin(snapshot: EnvironmentSnapshot) -> list[Finding]:
                 category="hygiene",
                 title=title,
                 message=(
-                    f"{len(egm_rules)} active rule file(s) route Tier-3 specs to official Google EGM (`/egm:egm-*`), "
+                    f"{len(egm_rules)} active rule file(s) route work to official Google EGM (`/egm:egm-*`), "
                     f"but {plugin_phrase}."
                 ),
                 paths=rule_paths + tuple(str(p.root_path) for p in egm_plugins),
@@ -223,7 +247,7 @@ def _check_egm_companion_plugin(snapshot: EnvironmentSnapshot) -> list[Finding]:
             category="hygiene",
             title="Companion `egm` plugin missing while active rules route to `/egm:egm-*`",
             message=(
-                f"{len(egm_rules)} active rule file(s) route Tier-3 specs to official Google EGM (`/egm:egm-*`), "
+                f"{len(egm_rules)} active rule file(s) route work to official Google EGM (`/egm:egm-*`), "
                 "but no `egm` plugin was discovered in global or workspace plugins."
             ),
             paths=rule_paths,

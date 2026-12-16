@@ -173,12 +173,7 @@ PY
         fi
     fi
 
-    for name in principal-engineer code-review-protocol; do
-        if [ -f "${gemini_cfg}/plugins/${name}/plugin.json" ]; then
-            return 0
-        fi
-    done
-    return 1
+    [ -f "${gemini_cfg}/plugins/principal-engineer/plugin.json" ]
 }
 
 detect_egm_plugin_status() {
@@ -197,7 +192,7 @@ detect_egm_plugin_status() {
         cfg_native="$(to_native_path "$gemini_cfg")"
         home_native="$(to_native_path "$home_dir")"
         "$py_cmd" - "$cfg_native" "$home_native" <<'PY' 2>/dev/null && return 0
-import json, pathlib, sys
+import json, pathlib, re, sys
 cfg_root = pathlib.Path(sys.argv[1])
 home_root = pathlib.Path(sys.argv[2])
 
@@ -247,7 +242,30 @@ if plugins_dir.is_dir():
         if d.is_dir():
             cand_dirs.append(d)
 
+def collection_member(name, collection, entry):
+    # Keep the bootstrap regex subset portable. Doctor handles complex patterns.
+    included = True
+    for layer in (collection, entry):
+        for field in ("include_only", "exclude"):
+            patterns = layer.get(field)
+            if patterns is None or patterns == []:
+                continue
+            if not isinstance(patterns, list) or any(
+                not isinstance(p, str) or not re.fullmatch(r"\^?[a-zA-Z0-9_.-]+\$?", p)
+                for p in patterns
+            ):
+                print("unverified")
+                sys.exit(0)
+            hit = any(re.search(p, name) for p in patterns)
+            # Validate remaining filters even if this one rejects the member.
+            if (field == "exclude" and hit) or (field == "include_only" and not hit):
+                included = False
+    return included
+
 pj_data = load_jsonc(cfg_root / "plugins.json")
+if isinstance(pj_data, dict) and pj_data.get("inherits"):
+    print("unverified")
+    sys.exit(0)
 if isinstance(pj_data, dict) and isinstance(pj_data.get("entries"), list):
     for entry in pj_data["entries"]:
         p = entry.get("path") if isinstance(entry, dict) else None
@@ -261,16 +279,14 @@ if isinstance(pj_data, dict) and isinstance(pj_data.get("entries"), list):
         else:
             rp = pathlib.Path(raw_p)
         if rp.is_dir():
-            if (rp / "plugin.json").is_file():
-                cand_dirs.append(rp)
-            else:
-                for d in rp.iterdir():
-                    if d.is_dir():
-                        cand_dirs.append(d)
+            members = [rp] if (rp / "plugin.json").is_file() else rp.iterdir()
+            for d in members:
+                if d.is_dir() and collection_member(d.name, pj_data, entry):
+                    cand_dirs.append(d)
 
-disabled_dirs = []
+status = "missing"
 manifest_rels = ("plugin.json", ".antigravity-plugin/plugin.json", ".gemini-plugin/plugin.json")
-for d in cand_dirs:
+for d in dict.fromkeys(cand_dirs):
     manifest = None
     found = False
     for rel in manifest_rels:
@@ -283,7 +299,7 @@ for d in cand_dirs:
         continue
     dir_name = d.name
     eff_name = str(manifest.get("name", dir_name)) if isinstance(manifest, dict) and manifest.get("name") else dir_name
-    if eff_name.lower() != "egm" and dir_name.lower() != "egm":
+    if eff_name.lower() != "egm":
         continue
     enabled = True
     if isinstance(manifest, dict) and manifest.get("disabled") is True:
@@ -291,16 +307,17 @@ for d in cand_dirs:
     entry_cfg = cfg_plugins.get(dir_name)
     if isinstance(entry_cfg, dict) and isinstance(entry_cfg.get("enabled"), bool):
         enabled = entry_cfg["enabled"]
-    if enabled:
-        print("enabled")
-        sys.exit(0)
-    if dir_name not in disabled_dirs:
-        disabled_dirs.append(dir_name)
+    if status != "missing":
+        status = "ambiguous"
+        break
+    if not enabled:
+        status = f"disabled:{dir_name}"
+    elif (d / "skills/egm-lite/SKILL.md").is_file():
+        status = "unverified"
+    else:
+        status = "missing-lite"
 
-if disabled_dirs:
-    print(f"disabled:{disabled_dirs[0]}")
-else:
-    print("missing")
+print(status)
 PY
     fi
 
@@ -313,7 +330,8 @@ PY
                 local base
                 base="$(basename "$d" | tr '[:upper:]' '[:lower:]')"
                 if [ "$base" = "egm" ] || grep -Eqi '"name"[[:space:]]*:[[:space:]]*"egm"' "$mp"; then
-                    printf 'enabled'
+                    # An installed directory alone cannot prove the plugin is enabled.
+                    printf 'unverified'
                     return 0
                 fi
                 break
@@ -354,6 +372,29 @@ read_trimmed_file() {
     printf '%s' "$text"
 }
 
+charter="$(read_trimmed_file "$SCRIPT_DIR/universal/principal-engineer.md")"
+
+# Check every selected EGM target before writing any part of an "all" bundle.
+check_charter_target() {
+    local file="$TARGET_PATH/$1" content
+    if [ -f "$file" ]; then
+        content="$(read_trimmed_file "$file")"
+        if [[ "${content//$'\r\n'/$'\n'}" != "${charter//$'\r\n'/$'\n'}" ]]; then
+            echo "$file - Existing instructions need manual migration. Keep them until you verify egm-lite and merge the complete current charter from an empty staging folder. See README.md." >&2
+            exit 1
+        fi
+    fi
+}
+case "$TOOL" in
+    codex) check_charter_target AGENTS.md ;;
+    claude) check_charter_target CLAUDE.md ;;
+    agy) check_charter_target .agents/rules/AGENTS.md ;;
+    all)
+        check_charter_target CLAUDE.md
+        check_charter_target .agents/rules/AGENTS.md
+        ;;
+esac
+
 echo "Initializing AI Workspace in $TARGET_PATH for tool: $TOOL"
 
 # 1. Initialize Git if not present
@@ -364,22 +405,18 @@ fi
 
 # 2. Build clean bundles:
 #    - Fallback bundle (Cursor / non-EGM tools): mindset -> pre-coding-prep -> code review
-#    - EGM tools bundle (Claude / Codex / Antigravity): mindset -> code review (specs handled by official Google EGM)
+#    - EGM tools bundle (Claude / Codex / Antigravity): charter only. Google EGM handles designs and diffs.
 write_fallback_rules() {
     local dest="$1"
-    local role_text prep_text review_text
-    role_text="$(read_trimmed_file "$SCRIPT_DIR/universal/principal-engineer.md")"
+    local prep_text review_text
     prep_text="$(read_trimmed_file "$SCRIPT_DIR/universal/pre-coding-prep.md")"
     review_text="$(read_trimmed_file "$SCRIPT_DIR/universal/code-review.md")"
-    printf '%s\n\n---\n\n%s\n\n---\n\n%s\n' "$role_text" "$prep_text" "$review_text" > "$dest"
+    printf '%s\n\n---\n\n%s\n\n---\n\n%s\n' "$charter" "$prep_text" "$review_text" > "$dest"
 }
 
 write_egm_rules() {
     local dest="$1"
-    local role_text review_text
-    role_text="$(read_trimmed_file "$SCRIPT_DIR/universal/principal-engineer.md")"
-    review_text="$(read_trimmed_file "$SCRIPT_DIR/universal/code-review.md")"
-    printf '%s\n\n---\n\n%s\n' "$role_text" "$review_text" > "$dest"
+    printf '%s\n' "$charter" > "$dest"
 }
 
 HAS_GLOBAL_AGY="false"
@@ -415,8 +452,12 @@ if [ "$TOOL" = "all" ]; then
 fi
 
 if [ "$TOOL" = "agy" ] || [ "$TOOL" = "all" ]; then
+    agy_home="$(resolve_home_dir)"
+    if [ -n "$agy_home" ] && [ -f "$agy_home/.gemini/config/plugins/code-review-protocol/plugin.json" ]; then
+        echo "Legacy code-review-protocol detected. Verify the new charter and egm-lite before disabling older copies."
+    fi
     if [ "$FORCE_AGY_FALLBACK" != "true" ] && [ "$HAS_GLOBAL_AGY" = "true" ]; then
-        echo "Skipping .agents/rules/AGENTS.md: global Antigravity plugins are already active (avoids DUP-001 rule duplication). Pass --force-agy-fallback to emit standalone workspace rules."
+        echo "Skipping .agents/rules/AGENTS.md to avoid DUP-001. Verify global Principal Engineer 1.2.0 or later is active with the new review policy before retiring the previous reviewer. Pass --force-agy-fallback to emit standalone workspace rules."
     else
         echo "Configuring Antigravity (.agents/rules/AGENTS.md)..."
         mkdir -p "$TARGET_PATH/.agents/rules"
@@ -429,7 +470,13 @@ if [ "$TOOL" = "agy" ] || [ "$TOOL" = "all" ]; then
     if [[ "$EGM_STATUS" == disabled:* ]]; then
         EGM_DIR_NAME="${EGM_STATUS#disabled:}"
         echo "Note: Official Google EGM plugin is installed ($EGM_DIR_NAME) but disabled. Enable it in Antigravity Customizations (customization://$EGM_DIR_NAME)."
-    elif [ "$EGM_STATUS" != "enabled" ]; then
+    elif [ "$EGM_STATUS" = "unverified" ]; then
+        echo "EGM Lite is unverified. Run Environment Doctor (HYG-004) and confirm a fresh egm-lite diff review before migration."
+    elif [ "$EGM_STATUS" = "ambiguous" ]; then
+        echo "Multiple EGM installations found. Resolve DUP-004 and verify the active egm-lite before migration."
+    elif [ "$EGM_STATUS" = "missing-lite" ]; then
+        echo "Enabled Google EGM is missing egm-lite. Upgrade EGM and verify diff review before retiring the previous reviewer."
+    else
         echo "Note: Official Google EGM plugin not detected under ~/.gemini/config/plugins. Install 'Elephant-Goldfish Model' (antigravity-plugins-official/plugin/egm) from Antigravity Marketplace."
     fi
 fi

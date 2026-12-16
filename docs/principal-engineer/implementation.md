@@ -1,5 +1,7 @@
 # Implementation & Execution Plan: Principal Engineer Operating Charter (`principal-engineer`)
 
+> Historical record. The custom review plugin and pre-coding design described here are superseded on EGM hosts. See the [current review workflow](../../plugins/principal-engineer/README.md#review-workflow) and [migration instructions](../../README.md#migrating-existing-workspaces).
+
 ## 1. Prerequisites & Environment Setup
 - [x] Verified zero namespace collisions via live `GetAllPlugins` for plugin `principal-engineer`, skill `verification-before-completion`, and agent `principal-architect`.
 - [x] Verified SHA-256 identity of all duplicate files slated for cleanup (`~/.gemini/config/GEMINI.md`, loose `~/.gemini/config/skills/{code-review-protocol,pre-coding-discovery-and-scaffolding}`, and `plugins/pre-coding-prep/rules/GEMINI.md`).
